@@ -148,7 +148,7 @@ def test_fetch_ical_events_deduplicates_urls_and_skips_unchanged_content(monkeyp
         calls.append(url)
         return response
 
-    monkeypatch.setattr(ical_feeds.requests, "get", fake_get)
+    monkeypatch.setattr(ical_feeds, "request_get", fake_get)
     band = {
         **BAND,
         "sources": {
@@ -180,7 +180,7 @@ def test_fetch_ical_events_does_not_mark_failed_download_as_checked(monkeypatch)
     def fail_get(url, **kwargs):
         raise RequestException("temporary network failure")
 
-    monkeypatch.setattr(ical_feeds.requests, "get", fail_get)
+    monkeypatch.setattr(ical_feeds, "request_get", fail_get)
 
     class DummyQuota:
         def __init__(self):
@@ -203,7 +203,7 @@ def test_fetch_ical_events_marks_successful_empty_calendar_as_checked(monkeypatc
         "text": "BEGIN:VCALENDAR\\r\\nVERSION:2.0\\r\\nEND:VCALENDAR\\r\\n",
         "raise_for_status": lambda self: None,
     })()
-    monkeypatch.setattr(ical_feeds.requests, "get", lambda *args, **kwargs: response)
+    monkeypatch.setattr(ical_feeds, "request_get", lambda *args, **kwargs: response)
 
     class DummyQuota:
         def __init__(self):
