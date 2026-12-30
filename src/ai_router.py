@@ -2,11 +2,13 @@
 Cost-controlled concert extraction router.
 
 Text extraction order:
-1. Local Ollama, when its localhost API is reachable.
-2. Groq Free, when its independently persisted daily budget is available.
+1. Local Ollama.
+2. Opt-in Gemini API Free Tier.
+3. Opt-in Cloudflare Workers AI Free allocation.
+4. Groq Free as a last resort.
 
-Paid-risk providers remain disabled. Local inference has no API quota or per-request
-fee; it is optional and never required for the crawler to run.
+Paid-risk providers remain disabled. Cloud providers are guarded by explicit opt-ins
+and conservative persisted daily caps; local inference remains the first choice.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from typing import Any
 
 import requests
 
-ZERO_COST_MODE = True  # Blocks every provider except the explicitly enabled Groq Free tier.
+ZERO_COST_MODE = True  # Hard stop for paid-risk providers; free tiers require explicit opt-in.
 GROQ_FREE_TIER_ENABLED = True
 GROQ_MODEL = "openai/gpt-oss-120b"
 GROQ_MIN_REQUEST_INTERVAL_SECONDS = 10.0  # 6 RPM; keeps worst-case prompt + completion within the 8K TPM ceiling.
@@ -302,11 +304,14 @@ class FreeAIRouter:
                     self._record_provider_error(name, f"invalid JSON response: {response_text[:120]}")
                 else:
                     self._diagnostics["provider_failures"] += 1
-                    if name == "ollama-qwen3-4b":
-                        reason = self._diagnostics.get("last_ollama_error") or "no response returned"
-                    else:
-                        reason = self._diagnostics.get("last_groq_error") or "no response returned"
-                    self._record_provider_error(name, reason)
+                    error_key = {
+                        "ollama-qwen3-4b": "last_ollama_error",
+                        "gemini-flash-lite": "last_gemini_error",
+                        "cloudflare-glm-4.7-flash": "last_cloudflare_error",
+                        "groq-gpt-oss": "last_groq_error",
+                    }.get(name)
+                    reason = self._diagnostics.get(error_key) if error_key else None
+                    self._record_provider_error(name, reason or "no response returned")
             except Exception as exc:
                 self._diagnostics["provider_failures"] += 1
                 self._record_provider_error(name, f"{type(exc).__name__}: {exc}")
@@ -687,6 +692,9 @@ class FreeAIRouter:
             return None
 
     def _call_mistral_text(self, user_prompt: str) -> str | None:
+        # Paid-risk providers remain inaccessible while the zero-cost guard is active.
+        if ZERO_COST_MODE:
+            return None
         api_key = os.getenv("MISTRAL_API_KEY")
         if not api_key:
             return None
@@ -708,6 +716,9 @@ class FreeAIRouter:
         return None
 
     def _call_openrouter_text(self, user_prompt: str) -> str | None:
+        # OpenRouter can route to paid models; keep it behind the hard zero-cost guard.
+        if ZERO_COST_MODE:
+            return None
         api_key = os.getenv("OPENROUTER_API_KEY")
         if not api_key:
             return None
