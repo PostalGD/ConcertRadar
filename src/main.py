@@ -114,6 +114,7 @@ def sync_web_data(bands_cfg: dict, events_data: dict, quota: QuotaManager, state
             "last_run_at": state.get("last_run_at"),
             "quotas": quota.get_summary(),
             "tour_history": state.get("tour_history", {}),
+            "source_health": state.get("source_health", {}),
         }),
     }
     commit_file_batch(files, PUBLICATION_JOURNAL_PATH)
@@ -232,15 +233,41 @@ def _source_is_due(quota: QuotaManager, entity_id: str, source: str, interval_ho
     return force or quota.is_due_for_check(entity_id, source, interval_hours)
 
 
-def _run_source(label: str, operation, progress: bool) -> list[dict]:
-    """Run one connector and report elapsed time without hiding connector errors."""
+def _run_source(
+    label: str, operation, progress: bool, state: dict | None = None,
+    entity_id: str | None = None, source_id: str | None = None,
+) -> list[dict]:
+    """Run a connector and persist an honest health record for this attempt."""
     started = time.perf_counter()
+    attempted_at = utc_now_iso()
     if progress:
         print(f"  -> {label}: consultando...", flush=True)
-    events = operation()
+    try:
+        events = operation()
+    except Exception as exc:
+        elapsed = time.perf_counter() - started
+        if state is not None and entity_id and source_id:
+            record = state.setdefault("source_health", {}).setdefault(entity_id, {}).setdefault(source_id, {})
+            record.update({
+                "status": "error", "last_attempt_at": attempted_at,
+                "last_error": f"{type(exc).__name__}: {str(exc)[:240]}",
+                "duration_seconds": round(elapsed, 2),
+            })
+        if progress:
+            print(f"  !! {label}: error ({elapsed:.1f}s): {type(exc).__name__}", flush=True)
+        raise
+
     elapsed = time.perf_counter() - started
+    if state is not None and entity_id and source_id:
+        record = state.setdefault("source_health", {}).setdefault(entity_id, {}).setdefault(source_id, {})
+        record.update({
+            "status": "completed", "last_attempt_at": attempted_at,
+            "last_success_at": utc_now_iso(), "last_error": None,
+            "events_found": len(events), "duration_seconds": round(elapsed, 2),
+        })
     if progress:
-        print(f"  <- {label}: {len(events)} eventos ({elapsed:.1f}s)", flush=True)
+        result_label = f"{len(events)} eventos" if events else "sin eventos coincidentes"
+        print(f"  <- {label}: {result_label} ({elapsed:.1f}s)", flush=True)
     return events
 
 
@@ -337,14 +364,14 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             collected_events.extend(_run_source(
                 "Web oficial",
                 lambda: check_official_site(band, watch_regions, state, quota, ai_router),
-                progress,
+                progress, state, band_id, "official_site",
             ))
 
         if _source_is_due(quota, band_id, "rss", interval_h, force):
             collected_events.extend(_run_source(
                 "RSS/Atom",
                 lambda: fetch_rss_events(band, watch_regions, state, quota, ai_router),
-                progress,
+                progress, state, band_id, "rss",
             ))
 
         # Explicitly configured iCalendar calendars are free and parsed locally.
@@ -352,7 +379,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             collected_events.extend(_run_source(
                 "iCalendar",
                 lambda: fetch_ical_events(band, watch_regions, state, quota),
-                progress,
+                progress, state, band_id, "ical",
             ))
 
         # Public YouTube Atom feeds require no API key or Data API quota.
@@ -360,14 +387,14 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             collected_events.extend(_run_source(
                 "YouTube RSS",
                 lambda: fetch_youtube_rss_events(band, watch_regions, state, quota, ai_router),
-                progress,
+                progress, state, band_id, "youtube_rss",
             ))
 
         if _source_is_due(quota, band_id, "bluesky", interval_h, force):
             collected_events.extend(_run_source(
                 "Bluesky",
                 lambda: fetch_bluesky_events(band, watch_regions, state, quota, ai_router),
-                progress,
+                progress, state, band_id, "bluesky",
             ))
 
         # --- Fuentes diarias / cada 24-48h (busqueda web gratuita) ---
@@ -393,7 +420,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
         collected_events.extend(_run_source(
             "Promotoras/festivales",
             lambda: check_promoters_and_festivals(bands_cfg, state, quota, ai_router, progress=progress),
-            progress,
+            progress, state, "global", "promoters",
         ))
         promoter_scan_incomplete = bool(state.pop("_promoters_scan_incomplete", False))
         if not promoter_scan_incomplete:
@@ -409,7 +436,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
         collected_events.extend(_run_source(
             "Salas/agendas",
             lambda: check_venues(bands_cfg, state, quota, progress=progress),
-            progress,
+            progress, state, "global", "venues",
         ))
 
     # Checkpoint global sources too, so completed promoter/venue work survives
