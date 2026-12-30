@@ -69,3 +69,34 @@ def test_promoter_rss_failure_does_not_advance_promoter_cadence(monkeypatch):
 
     assert events == []
     assert quota.checked == []
+
+
+
+def test_promoter_scan_reports_each_promoter(capsys):
+    quota = RecordingQuota()
+    config = {
+        "defaults": {"watch_regions": ["GLOBAL"]},
+        "promoters_and_festivals": [
+            {"id": "one", "name": "Promoter One", "rss_url": None, "url": None},
+            {"id": "two", "name": "Promoter Two", "rss_url": None, "url": None},
+        ],
+        "bands": [{
+            "id": "band",
+            "name": "Band",
+            "active": True,
+            "aliases": [],
+            "exclude_keywords": [],
+            "watch_regions": ["GLOBAL"],
+        }],
+    }
+
+    events = promoters.check_promoters_and_festivals(
+        config, {}, quota, DisabledAI(), progress=True
+    )
+
+    assert events == []
+    output = capsys.readouterr().out
+    assert "[Promotora 1/2] Promoter One: iniciando" in output
+    assert "[Promotora 1/2] Promoter One: OK" in output
+    assert "[Promotora 2/2] Promoter Two: iniciando" in output
+    assert "[Promotora 2/2] Promoter Two: OK" in output
