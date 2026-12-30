@@ -67,15 +67,53 @@ def _process_rss_url(
         return []
 
     raw_text = "\n".join(seen_snippets)
-    ai_events, _ = ai_router.extract_events_from_text(
+    ai_events, provider = ai_router.extract_events_from_text(
         band_name=band["name"],
         raw_text=raw_text,
         exclude_keywords=band.get("exclude_keywords"),
     )
 
+    # Trust only explicit RSS event fields. Publication timestamps describe
+    # the article, not necessarily the concert, so they are deliberately ignored.
+    structured_events: list[dict[str, Any]] = []
+    for entry in (feed.entries or [])[:15]:
+        link = clean_google_redirect(entry.get("link", ""))
+        combined = f"{entry.get('title', '')}. {entry.get('summary', '')}"
+        if is_excluded(combined, band.get("exclude_keywords")):
+            continue
+        raw_date = entry.get("date_local") or entry.get("event_date") or entry.get("start_date")
+        city = entry.get("city") or entry.get("event_city")
+        if not raw_date or not city:
+            continue
+        try:
+            from datetime import date
+            event_date = date.fromisoformat(str(raw_date)[:10])
+        except ValueError:
+            continue
+        cc = entry.get("country_code") or entry.get("event_country")
+        cc = str(cc).upper() if cc else None
+        if cc and len(cc) != 2:
+            cc = None
+        if not region_matches(cc, watch_regions):
+            continue
+        structured_events.append({
+            "date_local": event_date.isoformat(),
+            "city": str(city).strip(),
+            "country_code": cc,
+            "venue": entry.get("venue") or entry.get("event_venue"),
+            "time_local": entry.get("time_local") or entry.get("event_time"),
+            "ticket_url": entry.get("ticket_url") or link,
+            "status": entry.get("status") or "announced",
+            "raw_evidence": combined[:160],
+        })
+
+    extraction_succeeded = provider is not None
+    if not extraction_succeeded:
+        ai_events = []
+    all_events = structured_events + ai_events
+
     results: list[dict[str, Any]] = []
-    valid_extraction = isinstance(ai_events, list)
-    for item in ai_events:
+    for item in all_events:
         if not item.get("date_local") or not item.get("city"):
             continue
         cc = item.get("country_code")
@@ -98,7 +136,7 @@ def _process_rss_url(
             "currency": item.get("currency"),
             "ticket_url": item.get("ticket_url"),
             "source_type": "rss",
-            "source_url": first_link,
+            "source_url": item.get("ticket_url") or first_link,
             "confidence": float(item.get("confidence", 0.7)),
             "raw_evidence": str(item.get("raw_evidence", ""))[:160],
             "first_seen_at": utc_now_iso(),
@@ -106,7 +144,7 @@ def _process_rss_url(
         })
     # Commit hashes only after the extraction call returned a valid list. Empty []
     # is a successful extraction; provider failure is represented by None in router.
-    if valid_extraction and _ is not None:
+    if extraction_succeeded or structured_events:
         for entry in (feed.entries or [])[:15]:
             link = clean_google_redirect(entry.get("link", ""))
             title = entry.get("title", "")
