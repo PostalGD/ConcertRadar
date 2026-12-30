@@ -277,8 +277,11 @@ def check_official_site(
     # AI/quota router while overlapping network latency.
     from concurrent.futures import ThreadPoolExecutor
 
+    blocked_urls: list[str] = []
+
     def _fetch_page(url: str):
         if not check_robots_txt(url):
+            blocked_urls.append(url)
             return url, None, True
         try:
             response = request_get(url, headers={"User-Agent": USER_AGENT}, timeout=12)
@@ -292,6 +295,7 @@ def check_official_site(
         fetched_pages = list(executor.map(_fetch_page, urls_to_check))
 
     scan_successful = all(successful for _url, _resp, successful in fetched_pages)
+    state["_official_site_scan_blocked_urls"] = blocked_urls
     for url, resp, _successful in fetched_pages:
         if resp is None:
             continue
