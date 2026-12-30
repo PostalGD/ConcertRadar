@@ -27,7 +27,7 @@ from src.utils import (
 
 def _rss_entry_hash(band_id: str, entry: dict, link: str) -> str:
     """Hash URL and visible content so edits at a stable URL are reprocessed."""
-    content = "\\n".join((
+    content = "\n".join((
         str(link or ""),
         str(entry.get("title", "")),
         str(entry.get("summary", "")),
