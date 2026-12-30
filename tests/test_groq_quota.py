@@ -6,7 +6,7 @@ from src.quota_manager import QuotaManager
 
 
 def test_groq_request_is_counted_before_http_call(monkeypatch):
-    monkeypatch.setattr(ai_router_module, "ZERO_COST_MODE", False)
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     state = {}
     quota = QuotaManager(state)
@@ -28,7 +28,7 @@ def test_groq_request_is_counted_before_http_call(monkeypatch):
 
 
 def test_groq_does_not_call_api_after_internal_daily_limit(monkeypatch):
-    monkeypatch.setattr(ai_router_module, "ZERO_COST_MODE", False)
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     state = {"quotas": {"daily_counts": {"groq": 80}}}
     quota = QuotaManager(state)
@@ -47,7 +47,7 @@ def test_groq_does_not_call_api_after_internal_daily_limit(monkeypatch):
 
 
 def test_groq_failed_http_request_still_consumes_internal_quota(monkeypatch):
-    monkeypatch.setattr(ai_router_module, "ZERO_COST_MODE", False)
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     state = {}
     quota = QuotaManager(state)
@@ -60,4 +60,68 @@ def test_groq_failed_http_request_still_consumes_internal_quota(monkeypatch):
     router = FreeAIRouter(quota_manager=quota)
 
     assert router._call_groq_text("extract events") is None
-    assert state["quotas"]["daily_counts"]["groq"] == 2
+    assert state["quotas"]["daily_counts"]["groq"] == 1
+
+ 
+
+def test_groq_429_does_not_spend_quota_on_model_fallback(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    state = {}
+    quota = QuotaManager(state)
+    calls = []
+
+    def fake_post(url, **kwargs):
+        calls.append(kwargs["json"]["model"])
+        return SimpleNamespace(status_code=429, json=lambda: {})
+
+    monkeypatch.setattr(ai_router_module.requests, "post", fake_post)
+    router = FreeAIRouter(quota_manager=quota)
+
+    assert router._call_groq_text("extract events") is None
+    assert calls == ["openai/gpt-oss-120b"]
+    assert state["quotas"]["daily_counts"]["groq"] == 1
+
+
+def test_groq_quota_is_persisted_before_network_request(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    state = {}
+    quota = QuotaManager(state)
+    persisted = []
+    monkeypatch.setattr(
+        ai_router_module.requests,
+        "post",
+        lambda *args, **kwargs: SimpleNamespace(
+            status_code=200,
+            json=lambda: {"choices": [{"message": {"content": "[]"}}]},
+        ),
+    )
+    router = FreeAIRouter(
+        quota_manager=quota,
+        persist_quota=lambda: persisted.append(state["quotas"]["daily_counts"]["groq"]),
+    )
+
+    assert router._call_groq_text("extract events") == "[]"
+    assert persisted == [1]
+
+
+def test_groq_completion_tokens_and_input_are_bounded(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    quota = QuotaManager({})
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured.update(kwargs["json"])
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: {"choices": [{"message": {"content": "[]"}}]},
+        )
+
+    monkeypatch.setattr(ai_router_module.requests, "post", fake_post)
+    router = FreeAIRouter(quota_manager=quota)
+    router._call_groq_text("x" * 10000)
+
+    assert captured["max_completion_tokens"] == 600
+    assert len(captured["messages"][1]["content"]) == ai_router_module.GROQ_MAX_INPUT_CHARS
