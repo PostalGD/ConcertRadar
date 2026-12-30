@@ -109,7 +109,10 @@ class FreeAIRouter:
     def _record_provider_error(self, provider: str, reason: str) -> None:
         """Keep a short, secret-free explanation of the latest provider failure."""
         safe_reason = str(reason).replace("\\n", " ")[:200]
-        self._diagnostics["last_error"] = f"{provider}: {safe_reason}"
+        # Keep the first failure in the cascade: later unavailable fallback
+        # providers must not hide the actionable local Ollama error.
+        if not self._diagnostics.get("last_error"):
+            self._diagnostics["last_error"] = f"{provider}: {safe_reason}"
         errors = self._diagnostics["provider_errors"]
         errors[provider] = errors.get(provider, 0) + 1
 
