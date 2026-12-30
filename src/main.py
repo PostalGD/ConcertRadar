@@ -56,11 +56,15 @@ from src.utils import (
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-BANDS_PATH = BASE_DIR / "config" / "bands.json"
-STATE_PATH = BASE_DIR / "data" / "state.json"
-EVENTS_PATH = BASE_DIR / "data" / "events.json"
+# Mutable crawler data lives outside tracked source/configuration files.
+# data/runtime is ignored by Git and survives code updates and branch pulls.
+RUNTIME_DATA_DIR = BASE_DIR / "data" / "runtime"
+BANDS_SEED_PATH = BASE_DIR / "config" / "bands.json"
+BANDS_PATH = RUNTIME_DATA_DIR / "bands.json"
+STATE_PATH = RUNTIME_DATA_DIR / "state.json"
+EVENTS_PATH = RUNTIME_DATA_DIR / "events.json"
 WEB_DATA_DIR = BASE_DIR / "web" / "data"
-PUBLICATION_JOURNAL_PATH = BASE_DIR / "data" / ".publication-journal.json"
+PUBLICATION_JOURNAL_PATH = RUNTIME_DATA_DIR / ".publication-journal.json"
 
 
 def load_json(path: Path, default: dict) -> dict:
@@ -278,8 +282,14 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     load_dotenv(BASE_DIR / ".env")
 
     # Recover an interrupted multi-file publication before loading any snapshot.
+    RUNTIME_DATA_DIR.mkdir(parents=True, exist_ok=True)
     recover_file_batch(PUBLICATION_JOURNAL_PATH)
 
+    # Bootstrap the mutable runtime catalogue once from the tracked seed.
+    # Subsequent Telegram/PWA changes are persisted only under data/runtime.
+    if not BANDS_PATH.exists():
+        seed = load_json(BANDS_SEED_PATH, {"defaults": {}, "bands": []})
+        save_json(BANDS_PATH, seed)
     bands_cfg = load_json(BANDS_PATH, {"defaults": {}, "bands": []})
     state = load_json(STATE_PATH, {})
     events_data = load_json(EVENTS_PATH, {"schema_version": "1.0", "updated_at": None, "events": []})
