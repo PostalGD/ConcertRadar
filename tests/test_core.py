@@ -477,4 +477,4 @@ def test_rss_reprocesses_changed_content_at_same_url(monkeypatch):
 
     assert len(second) == 1
     assert second[0]["date_local"] == "2027-10-05"
-\n
+
