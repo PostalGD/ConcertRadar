@@ -270,10 +270,11 @@ def _run_source(
         record.update({
             "status": "partial" if partial else "completed",
             "last_attempt_at": attempted_at,
-            "last_success_at": None if partial else utc_now_iso(),
             "last_error": "One or more configured endpoints failed; retry pending." if partial else None,
             "events_found": len(events), "duration_seconds": round(elapsed, 2),
         })
+        if not partial:
+            record["last_success_at"] = utc_now_iso()
     if progress:
         result_label = f"{len(events)} eventos" if events else "sin eventos coincidentes"
         suffix = "; revisión parcial, se reintentará" if partial else ""
