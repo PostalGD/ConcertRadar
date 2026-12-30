@@ -251,7 +251,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
 
     defaults = bands_cfg.get("defaults") or {}
     quota = QuotaManager(state)
-    ai_router = FreeAIRouter()
+    ai_router = FreeAIRouter(quota_manager=quota)
 
     # 1. Procesar comandos de Telegram desde Android
     if progress:
