@@ -82,8 +82,11 @@ class FreeAIRouter:
     @property
     def text_extraction_available(self) -> bool:
         """True only when text extraction is enabled and at least one provider key exists."""
-        # Groq Free is the only automatically enabled text provider.
-        return GROQ_FREE_TIER_ENABLED and bool(os.getenv("GROQ_API_KEY"))
+        # Groq Free is the only automatically enabled text provider. Once the
+        # shared daily budget is exhausted, callers must skip AI-only network work.
+        if not GROQ_FREE_TIER_ENABLED or not os.getenv("GROQ_API_KEY"):
+            return False
+        return self.quota_manager is not None and self.quota_manager.can_use("groq")
 
     def extract_events_from_text(
         self,
