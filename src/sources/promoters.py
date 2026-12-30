@@ -300,7 +300,9 @@ def check_promoters_and_festivals(
         if site_url and check_robots_txt(site_url):
             try:
                 resp = request_get(site_url, headers={"User-Agent": USER_AGENT}, timeout=15)
-                if resp.status_code == 200:
+                if resp.status_code != 200:
+                    promoter_successful = False
+                else:
                     soup = BeautifulSoup(resp.text, "html.parser")
                     # Discover RSS/Atom only when the official page advertises it.
                     # Keep feed URLs in state so the same feed is not fetched twice per run.
