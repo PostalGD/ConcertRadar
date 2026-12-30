@@ -130,6 +130,7 @@ def test_groq_completion_tokens_and_input_are_bounded(monkeypatch):
 
 
 def test_text_extraction_is_available_only_with_explicit_groq_free_key(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", False)
     monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     router = FreeAIRouter(quota_manager=QuotaManager({}))
@@ -155,6 +156,7 @@ def test_text_extraction_uses_groq_even_while_paid_provider_hard_stop_remains(mo
 
 
 def test_groq_exhausted_quota_disables_text_extraction_and_skips_wait(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", False)
     monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     state = {}
