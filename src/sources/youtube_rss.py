@@ -67,7 +67,7 @@ def _resolve_channel_id(band: dict, state: dict) -> str | None:
     channel_id = parser.channel_id
     if not channel_id:
         canonical = re.search(
-            r"https://www\\.youtube\\.com/channel/(UC[A-Za-z0-9_-]{22})",
+            r"https://www\.youtube\\.com/channel/(UC[A-Za-z0-9_-]{22})",
             response.text or "",
         )
         channel_id = canonical.group(1) if canonical else None
