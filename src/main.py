@@ -115,6 +115,7 @@ def sync_web_data(bands_cfg: dict, events_data: dict, quota: QuotaManager, state
             "quotas": quota.get_summary(),
             "tour_history": state.get("tour_history", {}),
             "source_health": state.get("source_health", {}),
+            "ai_diagnostics": state.get("ai_diagnostics", {}),
         }),
     }
     commit_file_batch(files, PUBLICATION_JOURNAL_PATH)
