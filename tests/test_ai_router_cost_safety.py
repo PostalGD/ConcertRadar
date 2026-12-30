@@ -3,8 +3,9 @@ from src.quota_manager import QuotaManager
 from src.ai_router import FreeAIRouter
 
 
-def test_text_extraction_requires_groq_key_only(monkeypatch):
+def test_text_extraction_requires_configured_provider(monkeypatch):
     monkeypatch.setattr(ai_router_module, "ZERO_COST_MODE", False)
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", False)
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setenv("MISTRAL_API_KEY", "present")
     monkeypatch.setenv("OPENROUTER_API_KEY", "present")
@@ -16,7 +17,8 @@ def test_text_extraction_requires_groq_key_only(monkeypatch):
     assert FreeAIRouter(quota_manager=QuotaManager({})).text_extraction_available is True
 
 
-def test_zero_cost_mode_allows_only_explicit_groq_free_exception(monkeypatch):
+def test_zero_cost_mode_allows_groq_free_and_optional_local_ollama(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", False)
     monkeypatch.setattr(ai_router_module, "ZERO_COST_MODE", True)
     monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
@@ -31,7 +33,8 @@ def test_zero_cost_mode_allows_only_explicit_groq_free_exception(monkeypatch):
     assert FreeAIRouter().text_extraction_available is False
 
 
-def test_text_extraction_does_not_fall_through_to_other_providers(monkeypatch):
+def test_text_extraction_does_not_fall_through_to_paid_providers(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", False)
     monkeypatch.setattr(ai_router_module, "ZERO_COST_MODE", False)
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     router = FreeAIRouter()
