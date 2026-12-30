@@ -1,0 +1,75 @@
+# Radar de Conciertos
+
+Aplicación personal para detectar anuncios de conciertos y consultar eventos desde una PWA. Esta base v5.1 prioriza evitar cargos accidentales y preservar los datos; no equivale todavía a una cobertura mundial completa.
+
+## Estado de esta base
+
+- Catálogo de artistas: `config/bands.json`.
+- Estado interno del rastreador: `data/state.json`.
+- Eventos detectados: `data/events.json`.
+- Interfaz PWA: `web/`.
+- Datos publicados para la PWA: `web/data/`.
+- Ejecución automatizada: `.github/workflows/radar.yml`.
+- Tests: `tests/`.
+
+El catálogo, el estado y los eventos están separados para evitar que la ejecución del rastreador sobrescriba la configuración manual de artistas.
+
+## Requisitos
+
+- Python 3.12 recomendado.
+- Dependencias indicadas en `requirements.txt`.
+
+Instalación local:
+
+```bash
+python -m venv .venv
+# Windows PowerShell:
+.venv\Scripts\Activate.ps1
+# macOS/Linux:
+# source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Ejecutar tests:
+
+```bash
+pytest -q
+```
+
+Ejecutar el rastreador:
+
+```bash
+python -m src.main
+```
+
+## Configuración y secretos
+
+- Usa `.env.example` como referencia para las variables de entorno.
+- No subas nunca un archivo `.env`, tokens, claves privadas ni credenciales.
+- Los secretos de GitHub Actions, cuando sean necesarios, deben guardarse en **Settings → Secrets and variables → Actions**.
+- No añadas una tarjeta ni actives facturación para este proyecto.
+
+## Política de coste
+
+La configuración actual mantiene `ZERO_COST_MODE = True` y bloquea los conectores que podrían consumir cuotas o generar cargos. No añadas ni reactives proveedores de pago sin revisar primero su documentación y sus condiciones.
+
+La consecuencia es una cobertura limitada: la detección depende principalmente de datos estructurados disponibles en páginas oficiales. La cobertura mundial deseada todavía requiere más fuentes y parsers deterministas.
+
+Los planes gratuitos de terceros pueden cambiar; el código no puede garantizar que un proveedor mantenga sus condiciones para siempre.
+
+## GitHub Actions
+
+El workflow está preparado para ejecución programada y manual. Antes de habilitarlo en producción, revisa sus permisos, variables de entorno y límites de uso. No configures secretos de proveedores de pago.
+
+## Pendientes técnicos conocidos
+
+1. Ampliar parsers deterministas para RSS, Atom e iCalendar.
+2. Añadir tests de integración con HTTP simulado para cada fuente habilitada.
+3. Mejorar persistencia y reintentos de notificaciones.
+4. Implementar gestión de artistas desde la PWA con persistencia segura.
+5. Ampliar fuentes regionales para acercarse al objetivo de cobertura mundial.
+6. Verificar por separado el despliegue y la autenticación de la PWA.
+
+## Seguridad y datos
+
+No elimines ni reemplaces `data/state.json` o `data/events.json` sin copia de seguridad. Antes de migraciones de esquema, conserva una copia y añade tests de compatibilidad.
