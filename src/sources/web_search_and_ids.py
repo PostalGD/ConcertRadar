@@ -250,16 +250,15 @@ def fetch_tinysearch_events(
     if not api_key or not quota.can_use("tinyfetch"):
         return []
 
-    query = f'"{band["name"]}" tour OR concert OR concierto 2027'
+    query = f'"{band["name"]}" (tour OR concert OR live OR festival OR tickets OR 公演) dates'
     try:
+        quota.record_usage("tinyfetch")
         resp = requests.post(
             "https://api.tinyfish.io/v1/search",
             headers={"Authorization": f"Bearer {api_key}"},
             json={"query": query, "num_results": 5},
             timeout=15,
         )
-        quota.record_usage("tinyfetch")
-        quota.mark_checked(band["id"], "tinysearch")
         if resp.status_code != 200:
             return []
         results = resp.json().get("results") or []
@@ -271,7 +270,10 @@ def fetch_tinysearch_events(
         for r in results
     )
     first_url = results[0].get("url", "https://tinyfish.io") if results else "https://tinyfish.io"
-    return _parse_search_snippets_with_ai(band, snippets, first_url, watch_regions, ai_router)
+    events, processed = _parse_search_snippets_with_ai(band, snippets, first_url, watch_regions, ai_router)
+    if processed:
+        quota.mark_checked(band["id"], "tinysearch")
+    return events
 
 
 def fetch_serpapi_events(
