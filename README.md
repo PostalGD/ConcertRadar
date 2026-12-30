@@ -146,3 +146,6 @@ El catálogo admite una lista opcional `venues` en `config/bands.json`. Cada sal
 - Se respeta `robots.txt`, se deduplican entradas por contenido y los fallos de descarga no adelantan la cadencia global de salas.
 - La configuración inicial contiene `"venues": []`: no se han añadido salas ficticias ni endpoints sin verificar. La siguiente fase será incorporar salas con feeds y calendarios comprobados.
 
+
+
+El rastreo global de promotoras solo avanza su cadencia cuando todos los endpoints configurados se han podido consultar. Si falla una descarga RSS o una web, el orquestador conserva la revisión como pendiente para reintentarlo en la siguiente ejecución; una respuesta válida sin eventos sí cuenta como consulta completada.
