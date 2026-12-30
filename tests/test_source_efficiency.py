@@ -37,7 +37,7 @@ def test_configured_rss_feed_still_runs_without_text_provider(monkeypatch):
     monkeypatch.setattr(
         rss_feeds,
         "_process_rss_url",
-        lambda url, band, regions, state, ai: calls.append(url) or [],
+        lambda url, band, regions, state, ai, feed=None: calls.append(url) or [],
     )
 
     class DisabledAI:
