@@ -352,7 +352,11 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             lambda: check_promoters_and_festivals(bands_cfg, state, quota, ai_router, progress=progress),
             progress,
         ))
-        quota.mark_checked("global_promoters", "promoter_check")
+        promoter_scan_incomplete = bool(state.pop("_promoters_scan_incomplete", False))
+        if not promoter_scan_incomplete:
+            quota.mark_checked("global_promoters", "promoter_check")
+        elif progress:
+            print("  <- Promotoras/festivales: revisión incompleta; se reintentará en la próxima ejecución.", flush=True)
 
     # 3b. Consultar agendas y calendarios de salas configuradas.
     venue_count = len(bands_cfg.get("venues") or [])
