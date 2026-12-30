@@ -298,14 +298,14 @@ def test_promoter_rss_extracts_structured_event_without_ai(monkeypatch):
     assert second_run == []
 
 
-def test_promoter_google_news_fallback_is_skipped_without_text_provider(monkeypatch):
+def test_promoter_without_configured_endpoint_does_not_duplicate_global_news_scan(monkeypatch):
     from src.sources import promoters
 
     calls = []
     monkeypatch.setattr(promoters, "parse_feed_url", lambda url: calls.append(url))
 
     class DisabledAI:
-        text_extraction_available = False
+        text_extraction_available = True
 
         def extract_events_from_text(self, **kwargs):
             return [], None
