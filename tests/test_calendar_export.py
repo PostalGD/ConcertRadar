@@ -27,7 +27,7 @@ def test_export_ics_writes_all_day_event_and_escapes_text(tmp_path):
     assert "BEGIN:VEVENT" in lines
     assert "DTSTART;VALUE=DATE:20270610" in lines
     assert r"SUMMARY:A\, B\; C" in lines
-    assert "LOCATION:Sala Uno, Madrid, ES" in lines
+    assert r"LOCATION:Sala Uno\\, Madrid\\, ES" in lines
     assert "END:VCALENDAR" in lines
 
 
