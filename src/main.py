@@ -132,7 +132,10 @@ def _record_notification_failure(
     """Persist exponential retry timing, capped at one attempt per 24 hours."""
     retries = state.setdefault("notification_retries", {})
     previous = retries.get(event_key) or {}
-    attempts = int(previous.get("attempts", 0)) + 1
+    try:
+        attempts = max(0, int(previous.get("attempts", 0))) + 1
+    except (TypeError, ValueError):
+        attempts = 1
     delay_minutes = min(15 * (2 ** min(attempts - 1, 7)), 24 * 60)
     current = now or datetime.now(timezone.utc)
     if current.tzinfo is None:
