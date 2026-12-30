@@ -125,3 +125,29 @@ def test_groq_completion_tokens_and_input_are_bounded(monkeypatch):
 
     assert captured["max_completion_tokens"] == 600
     assert len(captured["messages"][1]["content"]) == ai_router_module.GROQ_MAX_INPUT_CHARS
+
+
+
+def test_text_extraction_is_available_only_with_explicit_groq_free_key(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    router = FreeAIRouter(quota_manager=QuotaManager({}))
+    assert router.text_extraction_available is True
+
+    monkeypatch.delenv("GROQ_API_KEY")
+    assert router.text_extraction_available is False
+
+
+def test_text_extraction_uses_groq_even_while_paid_provider_hard_stop_remains(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "ZERO_COST_MODE", True)
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    router = FreeAIRouter(quota_manager=QuotaManager({}))
+    calls = []
+    router._call_groq_text = lambda prompt: calls.append(prompt) or '[{"date_local":"2027-07-18","city":"Berlin"}]'
+
+    events, provider = router.extract_events_from_text("Parannoul", "Tour date: Berlin 2027-07-18")
+    assert provider == "groq-gpt-oss"
+    assert events[0]["city"] == "Berlin"
+    assert calls
+    assert ai_router_module.ZERO_COST_MODE is True
