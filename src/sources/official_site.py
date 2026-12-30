@@ -272,14 +272,27 @@ def check_official_site(
     found_events: list[dict[str, Any]] = []
     page_hashes = state.setdefault("page_hashes", {})
 
-    for url in urls_to_check:
+    # Fetch independent official pages concurrently, but keep parsing, AI calls and
+    # state mutations sequential. This avoids races in page_hashes and the shared
+    # AI/quota router while overlapping network latency.
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _fetch_page(url: str):
         if not check_robots_txt(url):
-            continue
+            return url, None
         try:
-            resp = request_get(url, headers={"User-Agent": USER_AGENT}, timeout=12)
-            if resp.status_code != 200:
-                continue
+            response = request_get(url, headers={"User-Agent": USER_AGENT}, timeout=12)
+            if response.status_code != 200:
+                return url, None
+            return url, response
         except Exception:
+            return url, None
+
+    with ThreadPoolExecutor(max_workers=min(4, len(urls_to_check) or 1)) as executor:
+        fetched_pages = list(executor.map(_fetch_page, urls_to_check))
+
+    for url, resp in fetched_pages:
+        if resp is None:
             continue
 
         # 1) Intento sin IA: JSON-LD Schema.org/Event
