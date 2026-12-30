@@ -858,3 +858,82 @@ def test_promoter_feed_discovery_rejects_non_http_urls():
 
     html = '<link rel="alternate" type="application/rss+xml" href="//">'
     assert _discover_feed_urls(html, "https://promoter.example") == []
+
+
+def test_promoter_site_discovers_and_ingests_advertised_rss_feed(monkeypatch):
+    from src.sources import promoters
+
+    class PageResponse:
+        status_code = 200
+        text = '''
+        <html><head>
+          <link rel="alternate" type="application/rss+xml" href="/feeds/events.xml">
+        </head><body>Official promoter events</body></html>
+        '''
+
+    entry = {
+        "title": "Parannoul live in Berlin",
+        "summary": "Summer programme",
+        "link": "https://promoter.example/events/parannoul-berlin",
+        "event_date": "2027-07-18",
+        "event_city": "Berlin",
+        "event_country": "DE",
+        "event_venue": "Festsaal Kreuzberg",
+    }
+    feed_urls = []
+
+    monkeypatch.setattr(promoters, "check_robots_txt", lambda url: True)
+    monkeypatch.setattr(
+        promoters.requests,
+        "get",
+        lambda *args, **kwargs: PageResponse(),
+    )
+
+    def fake_parse(url):
+        feed_urls.append(url)
+        return type("Feed", (), {"entries": [entry]})()
+
+    monkeypatch.setattr(promoters.feedparser, "parse", fake_parse)
+
+    class DisabledAI:
+        text_extraction_available = False
+
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+    class DummyQuota:
+        def mark_checked(self, entity_id, source):
+            pass
+
+    config = {
+        "defaults": {"watch_regions": ["GLOBAL"]},
+        "promoters_and_festivals": [{
+            "id": "promoter",
+            "name": "Promoter",
+            "country": "DE",
+            "url": "https://promoter.example",
+            "rss_url": None,
+        }],
+        "bands": [{
+            "id": "parannoul",
+            "name": "Parannoul",
+            "aliases": [],
+            "active": True,
+            "exclude_keywords": [],
+            "watch_regions": ["GLOBAL"],
+        }],
+    }
+    state = {}
+
+    events = promoters.check_promoters_and_festivals(
+        config, state, DummyQuota(), DisabledAI()
+    )
+
+    assert feed_urls == ["https://promoter.example/feeds/events.xml"]
+    assert len(events) == 1
+    assert events[0]["band_id"] == "parannoul"
+    assert events[0]["date_local"] == "2027-07-18"
+    assert events[0]["city"] == "Berlin"
+    assert events[0]["venue"] == "Festsaal Kreuzberg"
+    assert events[0]["source_type"] == "promoter_discovered_rss"
+    assert any(key.startswith("promoter-discovered-rss:") for key in state["page_hashes"])
