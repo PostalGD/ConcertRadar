@@ -1702,12 +1702,9 @@
       ],
       "check_interval_hours": null,
       "sources": {
-        "official_url": null,
+        "official_url": "https://www.motfd.com/",
         "tour_path_hints": [
-          "/tour",
-          "/shows",
-          "/events",
-          "/live"
+          "/iwaouthetour"
         ],
         "youtube_handle": "@massofthefermentingdregs",
         "youtube_channel_id": null,
