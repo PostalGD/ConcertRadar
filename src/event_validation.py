@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import date, datetime, timezone
+from datetime import date
 from urllib.parse import urlparse
 
 from src.sources.official_site import _normalize_country_code
@@ -72,14 +72,6 @@ def validate_event(event: object) -> tuple[dict | None, str | None]:
     normalized["band_name"] = band_name
     normalized["city"] = city
     normalized["date_local"] = date_local
-
-    # Official-site AI extraction must never admit stale historical tour dates.
-    # Other sources may intentionally carry historical records, so scope this
-    # conservative temporal gate to the official-site connector only.
-    if normalized.get("source_type") in {"official_site", "official_site_ocr"}:
-        today = datetime.now(timezone.utc).date()
-        if date.fromisoformat(date_local) < today:
-            return None, "event_in_past"
 
     venue = _clean_text(normalized.get("venue"))
     normalized["venue"] = venue
