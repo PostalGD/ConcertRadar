@@ -22,7 +22,7 @@ import requests
 ZERO_COST_MODE = True  # Blocks every provider except the explicitly enabled Groq Free tier.
 GROQ_FREE_TIER_ENABLED = True
 GROQ_MODEL = "openai/gpt-oss-120b"
-GROQ_MIN_REQUEST_INTERVAL_SECONDS = 15.0  # 4 RPM to leave headroom under the 8K TPM ceiling.
+GROQ_MIN_REQUEST_INTERVAL_SECONDS = 10.0  # 6 RPM; keeps worst-case prompt + completion within the 8K TPM ceiling.
 GROQ_MAX_INPUT_CHARS = 2500
 GROQ_MAX_COMPLETION_TOKENS = 400
 
