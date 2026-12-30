@@ -146,7 +146,8 @@ EUROPEAN_COUNTRIES = {
 TOUR_KEYWORDS = (
     "tour", "tickets", "concierto", "conciertos", "concert", "concerts",
     "show", "shows", "gira", "entradas", "fecha", "fechas", "live",
-    "europe", "europa", "madrid", "barcelona", "2026", "2027", "2028",
+    "europe", "europa", "madrid", "barcelona",
+    "2026", "2027", "2028", "2029", "2030", "2031", "2032", "2033", "2034", "2035",
     # Regional-language terms used in international concert announcements.
     "konzert", "konzerte", "tournée", "concerts", "ライブ", "公演", "コンサート",
     "투어", "공연", "콘서트",
