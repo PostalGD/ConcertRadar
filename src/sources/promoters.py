@@ -209,8 +209,9 @@ def check_promoters_and_festivals(
     state: dict,
     quota: QuotaManager,
     ai_router: FreeAIRouter,
+    progress: bool = False,
 ) -> list[dict[str, Any]]:
-    """Revisa las promotoras y festivales de config/bands.json buscando conciertos de tus bandas."""
+    """Revisa promotoras y festivales, informando del avance si progress=True."""
     promoters = bands_cfg.get("promoters_and_festivals") or []
     bands = [b for b in bands_cfg.get("bands", []) if b.get("active", True)]
     defaults = bands_cfg.get("defaults") or {}
@@ -220,11 +221,19 @@ def check_promoters_and_festivals(
 
     collected: list[dict[str, Any]] = []
 
-    for prom in promoters:
+    total_promoters = len(promoters)
+    for promoter_index, prom in enumerate(promoters, start=1):
+        promoter_started = __import__("time").perf_counter()
         prom_id = prom.get("id") or "promoter"
         prom_name = prom.get("name") or prom_id
         rss_url = prom.get("rss_url")
         site_url = prom.get("url")
+
+        if progress:
+            print(
+                f"    [Promotora {promoter_index}/{total_promoters}] {prom_name}: iniciando",
+                flush=True,
+            )
 
         # A failed configured endpoint must remain due on the next scheduled run.
         promoter_successful = True
@@ -463,5 +472,14 @@ def check_promoters_and_festivals(
 
         if promoter_successful:
             quota.mark_checked(f"promoter:{prom_id}", "promoter_check")
+
+        if progress:
+            elapsed = __import__("time").perf_counter() - promoter_started
+            status = "OK" if promoter_successful else "ERROR (se reintentará)"
+            print(
+                f"    [Promotora {promoter_index}/{total_promoters}] {prom_name}: "
+                f"{status}, {elapsed:.1f}s, {len(collected)} eventos acumulados",
+                flush=True,
+            )
 
     return collected
