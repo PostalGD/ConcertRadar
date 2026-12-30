@@ -550,6 +550,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             progress, state, "global", "promoters",
         ))
         promoter_scan_incomplete = bool(state.pop("_promoters_scan_incomplete", False))
+        state.pop("_promoters_scan_blocked_urls", None)
         if not promoter_scan_incomplete:
             quota.mark_checked("global_promoters", "promoter_check")
         elif progress:
