@@ -83,6 +83,11 @@ def test_ollama_disabled_does_not_probe_localhost(monkeypatch):
     )
     assert FreeAIRouter().text_extraction_available is False
 
+def test_groq_pacing_respects_free_tier_token_budget():
+    # 6 RPM leaves room for the system prompt, 2,500-char input and 400-token output.
+    assert ai_router_module.GROQ_MIN_REQUEST_INTERVAL_SECONDS == 10.0
+
+
 def test_malformed_groq_json_falls_back_to_ollama(monkeypatch):
     monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
     monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
