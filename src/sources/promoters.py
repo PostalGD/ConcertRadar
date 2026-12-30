@@ -70,7 +70,12 @@ def check_promoters_and_festivals(
                     combined = f"{title}\n{summary}"
                     for band in bands:
                         if _band_matches_text(band, combined):
+                            page_hashes = state.setdefault("page_hashes", {})
+                            entry_hash = f"promoter-rss:{prom_id}:{band['id']}:{compute_hash(link or title)}"
+                            if entry_hash in page_hashes:
+                                continue
                             watch_regions = resolve_band_regions(band, defaults)
+                            structured_added = False
 
                             # Promoter feeds may expose event metadata directly.
                             # Use it without AI so structured events remain usable
@@ -110,10 +115,13 @@ def check_promoters_and_festivals(
                                         "first_seen_at": utc_now_iso(),
                                         "notified": False,
                                     })
+                                    structured_added = True
 
                             if not has_tour_keywords(combined):
+                                if structured_added:
+                                    page_hashes[entry_hash] = utc_now_iso()
                                 continue
-                            ai_events, _ = ai_router.extract_events_from_text(
+                            ai_events, provider = ai_router.extract_events_from_text(
                                 band_name=band["name"],
                                 raw_text=f"{prom_name}: {combined}",
                                 exclude_keywords=band.get("exclude_keywords"),
@@ -147,6 +155,8 @@ def check_promoters_and_festivals(
                                     "first_seen_at": utc_now_iso(),
                                     "notified": False,
                                 })
+                            if structured_added or provider is not None:
+                                page_hashes[entry_hash] = utc_now_iso()
             except Exception:
                 pass
 
