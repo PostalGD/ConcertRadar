@@ -239,6 +239,19 @@ def _run_source(label: str, operation, progress: bool) -> list[dict]:
     return events
 
 
+def _run_lookup(label: str, operation, progress: bool):
+    """Run a metadata lookup without misreporting its result as concert events."""
+    started = time.perf_counter()
+    if progress:
+        print(f"  -> {label}: consultando...", flush=True)
+    result = operation()
+    elapsed = time.perf_counter() - started
+    if progress:
+        status = "identificador encontrado" if result else "sin coincidencia"
+        print(f"  <- {label}: {status} ({elapsed:.1f}s)", flush=True)
+    return result
+
+
 def run_radar(force: bool = False, notify: bool = True, progress: bool = False) -> dict:
     """Ejecuta una pasada completa; force ignora cadencias y notify controla alertas."""
     load_dotenv(BASE_DIR / ".env")
@@ -274,11 +287,11 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
         # Resolver MusicBrainz MBID una sola vez si falta
         ext_ids = band.setdefault("external_ids", {})
         if not ext_ids.get("musicbrainz_mbid") and _source_is_due(quota, band_id, "musicbrainz_mbid", 168, force):
-            mbid = _run_source(
+            mbid = _run_lookup(
                 f"{band['name']} · MusicBrainz",
-                lambda: [resolve_musicbrainz_mbid(band["name"])],
+                lambda: resolve_musicbrainz_mbid(band["name"]),
                 progress,
-            )[0]
+            )
             # Persistir el intento incluso si no hay coincidencia evita repetir
             # consultas fallidas a MusicBrainz en cada ejecución del radar.
             quota.mark_checked(band_id, "musicbrainz_mbid")
