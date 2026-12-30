@@ -887,8 +887,8 @@ def test_promoter_site_discovers_and_ingests_advertised_rss_feed(monkeypatch):
 
     monkeypatch.setattr(promoters, "check_robots_txt", lambda url: True)
     monkeypatch.setattr(
-        promoters.requests,
-        "get",
+        promoters,
+        "request_get",
         lambda *args, **kwargs: PageResponse(),
     )
 
