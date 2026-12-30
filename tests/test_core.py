@@ -439,3 +439,42 @@ def test_promoter_rss_reprocesses_changed_content_at_same_url(monkeypatch):
     assert len(second) == 1
     assert second[0]["date_local"] == "2027-09-13"
 
+
+def test_rss_reprocesses_changed_content_at_same_url(monkeypatch):
+    from src.sources import rss_feeds
+
+    entry = {
+        "title": "Band live announcement",
+        "summary": "First date announcement",
+        "link": "https://example.test/stable-link",
+        "event_date": "2027-10-04",
+        "event_city": "Paris",
+        "event_country": "FR",
+    }
+    monkeypatch.setattr(
+        rss_feeds.feedparser,
+        "parse",
+        lambda url: type("Feed", (), {"entries": [entry]})(),
+    )
+
+    class DisabledAI:
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+    state = {}
+    band = {"id": "band", "name": "Band", "exclude_keywords": []}
+    first = rss_feeds._process_rss_url(
+        "https://example.test/feed", band, ["GLOBAL"], state, DisabledAI()
+    )
+    assert len(first) == 1
+    assert first[0]["date_local"] == "2027-10-04"
+
+    entry["summary"] = "Updated date and ticket announcement"
+    entry["event_date"] = "2027-10-05"
+    second = rss_feeds._process_rss_url(
+        "https://example.test/feed", band, ["GLOBAL"], state, DisabledAI()
+    )
+
+    assert len(second) == 1
+    assert second[0]["date_local"] == "2027-10-05"
+\n
