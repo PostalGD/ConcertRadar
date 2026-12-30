@@ -23,3 +23,7 @@ Thumbs.db
 *.log
 *.tmp
 *.bak
+
+# Local recovery snapshots and generated calendar export
+backup-*/
+web/data/concerts.ics
