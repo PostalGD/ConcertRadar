@@ -199,9 +199,14 @@ def fetch_rss_events(
             if isinstance(url, str) and url.strip()
         )
 
-    news_query = sources.get("google_news_query") or f'"{band["name"]}" (tour OR concert OR concierto)'
-    news_rss = f"https://news.google.com/rss/search?q={quote_plus(news_query)}&hl=es&gl=ES&ceid=ES:es"
-    feed_urls.append(news_rss)
+    # Google News entries contain article metadata, not reliable concert date/city
+    # fields. Without an enabled text extractor, fetching them cannot create events.
+    # Keep explicitly configured RSS feeds active because they may expose structured
+    # event fields that the deterministic parser above can consume.
+    if ai_router.text_extraction_available:
+        news_query = sources.get("google_news_query") or f'"{band["name"]}" (tour OR concert OR concierto)'
+        news_rss = f"https://news.google.com/rss/search?q={quote_plus(news_query)}&hl=es&gl=ES&ceid=ES:es"
+        feed_urls.append(news_rss)
 
     # Preserve order while avoiding duplicate requests for repeated URLs.
     for rss_url in dict.fromkeys(feed_urls):
