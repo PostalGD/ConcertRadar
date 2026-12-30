@@ -32,7 +32,8 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b-instruct")
 OLLAMA_MAX_INPUT_CHARS = 6000
 OLLAMA_MAX_COMPLETION_TOKENS = 500
 OLLAMA_PROBE_TIMEOUT_SECONDS = 1.5
-OLLAMA_REQUEST_TIMEOUT_SECONDS = 90
+OLLAMA_REQUEST_TIMEOUT_SECONDS = 45
+OLLAMA_FAILURE_COOLDOWN_SECONDS = 60
 
 SYSTEM_PROMPT = (
     "Eres un extractor de fechas de conciertos. Analiza el texto o imagen y devuelve "
@@ -93,6 +94,7 @@ class FreeAIRouter:
         self._last_groq_request_at: float | None = None
         self._ollama_probe_at: float | None = None
         self._ollama_is_available = False
+        self._ollama_cooldown_until = 0.0
 
     def _ollama_available(self) -> bool:
         """Probe local Ollama at most once per 30 seconds; fail closed on errors."""
@@ -102,6 +104,8 @@ class FreeAIRouter:
         import time
 
         now = time.monotonic()
+        if now < self._ollama_cooldown_until:
+            return False
         if self._ollama_probe_at is not None and now - self._ollama_probe_at < 30:
             return self._ollama_is_available
 
@@ -144,12 +148,13 @@ class FreeAIRouter:
         user_prompt = (
             f"Banda objetivo: {band_name}\n"
             f"Ignorar si pertenece a bandas homónimas: {excludes}\n\n"
-            f"Contenido a analizar:\n{raw_text[:GROQ_MAX_INPUT_CHARS]}"
+            f"Contenido a analizar:\n{raw_text[:OLLAMA_MAX_INPUT_CHARS]}"
         )
 
+        # Local GPU inference first; Groq Free is a fallback only.
         providers = [
-            ("groq-gpt-oss", self._call_groq_text),
             ("ollama-qwen3-4b", self._call_ollama_text),
+            ("groq-gpt-oss", self._call_groq_text),
         ]
 
         for name, fn in providers:
@@ -262,12 +267,18 @@ class FreeAIRouter:
                 timeout=OLLAMA_REQUEST_TIMEOUT_SECONDS,
             )
             if response.status_code != 200:
+                import time
+                self._ollama_cooldown_until = time.monotonic() + OLLAMA_FAILURE_COOLDOWN_SECONDS
+                self._ollama_probe_at = None
                 return None
             data = response.json()
             message = data.get("message") or {}
             content = message.get("content")
             return content if isinstance(content, str) and content.strip() else None
         except (requests.RequestException, ValueError, TypeError):
+            import time
+            self._ollama_cooldown_until = time.monotonic() + OLLAMA_FAILURE_COOLDOWN_SECONDS
+            self._ollama_probe_at = None
             return None
 
     def _call_gemini_text(self, user_prompt: str) -> str | None:
