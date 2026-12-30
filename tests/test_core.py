@@ -221,3 +221,62 @@ def test_fetch_rss_events_supports_multiple_configured_feeds_and_deduplicates(mo
         "https://news.google.com/rss/search?q=%22Band%22+concert&hl=es&gl=ES&ceid=ES:es",
     ]
     assert quota.checked == [("band", "rss")]
+
+
+def test_promoter_rss_extracts_structured_event_without_ai(monkeypatch):
+    from src.sources import promoters
+
+    entry = {
+        "title": "Band live at the venue",
+        "summary": "Summer programme",
+        "link": "https://example.test/promoter-event",
+        "event_date": "2027-08-21",
+        "event_city": "Santander",
+        "event_country": "ES",
+        "event_venue": "Escenario Santander",
+        "event_time": "21:00",
+    }
+    monkeypatch.setattr(
+        promoters.feedparser,
+        "parse",
+        lambda url: type("Feed", (), {"entries": [entry]})(),
+    )
+
+    class DisabledAI:
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+    class DummyQuota:
+        def mark_checked(self, band_id, source):
+            pass
+
+    config = {
+        "defaults": {"watch_regions": ["GLOBAL"]},
+        "promoters_and_festivals": [{
+            "id": "local-promoter",
+            "name": "Local Promoter",
+            "country": "ES",
+            "rss_url": "https://example.test/feed",
+            "url": None,
+        }],
+        "bands": [{
+            "id": "band",
+            "name": "Band",
+            "aliases": [],
+            "active": True,
+            "exclude_keywords": [],
+            "watch_regions": ["GLOBAL"],
+        }],
+    }
+
+    events = promoters.check_promoters_and_festivals(
+        config, {}, DummyQuota(), DisabledAI()
+    )
+
+    assert len(events) == 1
+    assert events[0]["date_local"] == "2027-08-21"
+    assert events[0]["city"] == "Santander"
+    assert events[0]["country_code"] == "ES"
+    assert events[0]["venue"] == "Escenario Santander"
+    assert events[0]["time_local"] == "21:00"
+    assert events[0]["source_type"] == "promoter_rss"
