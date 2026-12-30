@@ -7,6 +7,7 @@ Conector de promotoras y festivales (ej. Route Resurrection, Madness Live!, Live
 
 from __future__ import annotations
 
+import json
 from typing import Any
 from urllib.parse import quote_plus
 
@@ -94,6 +95,79 @@ def _extract_structured_promoter_event(
         "first_seen_at": utc_now_iso(),
         "notified": False,
     }
+
+
+def _extract_promoter_jsonld_events(
+    html: str,
+    band: dict,
+    promoter: dict,
+    source_url: str,
+    watch_regions: list[str],
+) -> list[dict[str, Any]]:
+    """Extract only Schema.org events that explicitly identify the tracked band."""
+    from src.sources.official_site import extract_jsonld_events
+
+    soup = BeautifulSoup(html, "html.parser")
+    matched_objects: list[dict[str, Any]] = []
+    for script in soup.find_all("script", attrs={"type": "application/ld+json"}):
+        raw = script.string or script.get_text()
+        if not raw.strip():
+            continue
+        try:
+            payload = json.loads(raw)
+        except (TypeError, json.JSONDecodeError):
+            continue
+
+        roots = payload if isinstance(payload, list) else [payload]
+        objects: list[dict[str, Any]] = []
+        for root in roots:
+            if not isinstance(root, dict):
+                continue
+            graph = root.get("@graph")
+            if isinstance(graph, list):
+                objects.extend(item for item in graph if isinstance(item, dict))
+            else:
+                objects.append(root)
+
+        for obj in objects:
+            types = obj.get("@type", [])
+            types = types if isinstance(types, list) else [types]
+            if not any("Event" in str(item) for item in types):
+                continue
+
+            performers = obj.get("performer") or []
+            performers = performers if isinstance(performers, list) else [performers]
+            performer_names = [
+                str(item.get("name", "")) if isinstance(item, dict) else str(item)
+                for item in performers
+            ]
+            evidence = " ".join((
+                str(obj.get("name", "")),
+                str(obj.get("description", "")),
+                " ".join(performer_names),
+            ))
+            if _band_matches_text(band, evidence):
+                matched_objects.append(obj)
+
+    events: list[dict[str, Any]] = []
+    for obj in matched_objects:
+        synthetic_html = (
+            '<script type="application/ld+json">'
+            + json.dumps(obj, ensure_ascii=False)
+            + "</script>"
+        )
+        for event in extract_jsonld_events(synthetic_html, band, source_url):
+            if not region_matches(event.get("country_code"), watch_regions):
+                continue
+            event["source_type"] = "promoter_jsonld"
+            event["confidence"] = 0.97
+            event["raw_evidence"] = (
+                f"[{promoter.get('name') or promoter.get('id') or 'promoter'}] "
+                f"{event.get('raw_evidence', '')}"[:160]
+            )
+            events.append(event)
+    return events
+
 
 def check_promoters_and_festivals(
     bands_cfg: dict,
@@ -190,11 +264,23 @@ def check_promoters_and_festivals(
                 resp = requests.get(site_url, headers={"User-Agent": USER_AGENT}, timeout=15)
                 if resp.status_code == 200:
                     soup = BeautifulSoup(resp.text, "html.parser")
+                    structured_found = False
+                    for band in bands:
+                        watch_regions = resolve_band_regions(band, defaults)
+                        structured_events = _extract_promoter_jsonld_events(
+                            resp.text, band, prom, site_url, watch_regions
+                        )
+                        if structured_events:
+                            collected.extend(structured_events)
+                            structured_found = True
+
                     for tag in soup(["script", "style", "noscript"]):
                         tag.decompose()
                     clean_text = soup.get_text(" ", strip=True)
                     new_hash = compute_hash(clean_text)
                     hash_key = f"promoter:{prom_id}:{site_url}"
+                    if structured_found:
+                        state.setdefault("page_hashes", {})[hash_key] = new_hash
                     if state.get("page_hashes", {}).get(hash_key) != new_hash:
                         # Do not acknowledge a changed page if a matching band's
                         # extraction could not run (e.g. ZERO_COST_MODE/no provider).
