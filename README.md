@@ -71,6 +71,11 @@ El workflow está preparado para ejecución programada y manual. Antes de habili
 6. Verificar por separado el despliegue y la autenticación de la PWA.
 
 
+
+## Resiliencia de red
+
+Las peticiones HTTP GET de páginas oficiales, promotoras, calendarios iCalendar, Bluesky/YouTube y `robots.txt` pasan por `src/http_client.py`. El cliente usa timeouts explícitos por conector y reintentos acotados para errores de conexión y respuestas transitorias HTTP 429/500/502/503/504. Respeta `Retry-After`, no reintenta operaciones de escritura y no repite lecturas tras errores de cuerpo (`read=0`). Cada petición usa una sesión aislada para evitar estado compartido entre conectores.
+
 ## Persistencia y publicación recuperable
 
 Cada ejecución prepara primero los bytes de todos los artefactos y los escribe en temporales ubicados junto a sus destinos. Después registra un journal durable en `data/.publication-journal.json` y reemplaza los destinos mediante `os.replace`.
