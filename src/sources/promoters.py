@@ -172,11 +172,14 @@ def check_promoters_and_festivals(
                     new_hash = compute_hash(clean_text)
                     hash_key = f"promoter:{prom_id}:{site_url}"
                     if state.get("page_hashes", {}).get(hash_key) != new_hash:
-                        state.setdefault("page_hashes", {})[hash_key] = new_hash
+                        # Do not acknowledge a changed page if a matching band's
+                        # extraction could not run (e.g. ZERO_COST_MODE/no provider).
+                        # Otherwise the same page would never be retried.
+                        extraction_unavailable = False
                         for band in bands:
                             if _band_matches_text(band, clean_text) and has_tour_keywords(clean_text):
                                 watch_regions = resolve_band_regions(band, defaults)
-                                ai_events, _ = ai_router.extract_events_from_text(
+                                ai_events, provider = ai_router.extract_events_from_text(
                                     band_name=band["name"],
                                     raw_text=f"{prom_name} ({site_url}): {clean_text[:8000]}",
                                     exclude_keywords=band.get("exclude_keywords"),
@@ -210,6 +213,10 @@ def check_promoters_and_festivals(
                                         "first_seen_at": utc_now_iso(),
                                         "notified": False,
                                     })
+                                if provider is None:
+                                    extraction_unavailable = True
+                        if not extraction_unavailable:
+                            state.setdefault("page_hashes", {})[hash_key] = new_hash
             except Exception:
                 pass
 
