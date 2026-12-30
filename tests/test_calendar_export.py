@@ -1,4 +1,4 @@
-from src.utils import export_ics_calendar
+from src.utils import export_ics_calendar, render_ics_calendar
 
 
 def unfold_ical(text):
@@ -86,3 +86,15 @@ def test_export_ics_folds_long_utf8_lines_at_75_octets(tmp_path):
 
     assert len(summary_lines) > 1
     assert all(len(line) <= 75 for line in physical_lines if line)
+
+
+def test_render_ics_calendar_returns_rfc5545_crlf_text():
+    content = render_ics_calendar([{
+        "event_key": "band|2027-06-10|madrid",
+        "band_name": "Band",
+        "date_local": "2027-06-10",
+    }])
+
+    assert content.startswith("BEGIN:VCALENDAR\r\n")
+    assert content.endswith("END:VCALENDAR\r\n")
+    assert "\\n" not in content.replace("\r\n", "")
