@@ -67,8 +67,8 @@ def test_bluesky_is_not_fetched_without_text_provider(monkeypatch):
 
     calls = []
     monkeypatch.setattr(
-        social_and_video.requests,
-        "get",
+        social_and_video,
+        "request_get",
         lambda *args, **kwargs: calls.append((args, kwargs)),
     )
 
