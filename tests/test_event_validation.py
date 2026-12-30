@@ -133,3 +133,20 @@ def test_validate_events_returns_rejection_counts_and_keeps_valid_records():
 
     assert len(accepted) == 1
     assert rejected == {"invalid_date_format": 1}
+
+
+def test_validate_event_rejects_past_official_site_events_only():
+    event = base_event()
+    event["date_local"] = "2020-11-05"
+    event["source_type"] = "official_site"
+
+    normalized, reason = validate_event(event)
+
+    assert normalized is None
+    assert reason == "event_in_past"
+
+    # Historical records from non-official sources remain supported.
+    event["source_type"] = "archive"
+    normalized, reason = validate_event(event)
+    assert reason is None
+    assert normalized["date_local"] == "2020-11-05"
