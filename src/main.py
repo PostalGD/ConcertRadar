@@ -243,7 +243,7 @@ def _run_source(
 ) -> list[dict]:
     """Run a connector and persist an honest health record for this attempt."""
     started = time.perf_counter()
-    attempted_at = utc_now_iso()
+    attempted_at = datetime.now(timezone.utc).isoformat()
     if progress:
         print(f"  -> {label}: consultando...", flush=True)
     try:
