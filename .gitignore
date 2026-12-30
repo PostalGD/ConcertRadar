@@ -27,3 +27,8 @@ Thumbs.db
 # Local recovery snapshots and generated calendar export
 backup-*/
 web/data/concerts.ics
+
+# Mutable crawler state/config and generated PWA data (never merge these through Git).
+data/runtime/
+web/data/*.json
+web/data/*.ics
