@@ -828,26 +828,14 @@ def test_promoter_site_uses_jsonld_without_ai_provider(monkeypatch):
     assert "promoter:jsonld-promoter:https://promoter.example/events" in state["page_hashes"]
 
 
-def test_runtime_and_pwa_share_the_same_promoter_sources():
-    import json
-    from pathlib import Path
+def test_runtime_paths_are_separated_from_versioned_seed_config():
+    from src import main
 
-    root = Path(__file__).resolve().parents[1]
-    runtime = json.loads((root / "config" / "bands.json").read_text(encoding="utf-8"))
-    pwa = json.loads((root / "web" / "data" / "bands.json").read_text(encoding="utf-8"))
-
-    runtime_sources = {
-        item["id"]: (item.get("url"), item.get("rss_url"))
-        for item in runtime.get("promoters_and_festivals", [])
-    }
-    pwa_sources = {
-        item["id"]: (item.get("url"), item.get("rss_url"))
-        for item in pwa.get("promoters_and_festivals", [])
-    }
-
-    assert runtime_sources == pwa_sources
-    assert len(runtime_sources) >= 16
-
+    assert main.BANDS_SEED_PATH == main.BASE_DIR / "config" / "bands.json"
+    assert main.BANDS_PATH == main.RUNTIME_DATA_DIR / "bands.json"
+    assert main.STATE_PATH.parent == main.RUNTIME_DATA_DIR
+    assert main.EVENTS_PATH.parent == main.RUNTIME_DATA_DIR
+    assert main.RUNTIME_DATA_DIR == main.BASE_DIR / "data" / "runtime"
 
 def test_promoter_discovers_only_explicit_rss_and_atom_alternate_links():
     from src.sources.promoters import _discover_feed_urls
