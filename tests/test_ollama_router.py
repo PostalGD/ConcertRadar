@@ -107,3 +107,34 @@ def test_malformed_groq_json_falls_back_to_ollama(monkeypatch):
     assert provider == "ollama-qwen3-4b"
     assert events[0]["city"] == "Berlin"
     assert calls
+
+
+def test_ollama_failure_opens_short_circuit_cooldown(monkeypatch):
+    import time
+
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    monkeypatch.setattr(
+        ai_router_module.requests,
+        "post",
+        lambda *args, **kwargs: (_ for _ in ()).throw(ai_router_module.requests.Timeout("slow")),
+    )
+
+    assert router._call_ollama_text("concert announcement") is None
+    assert router._ollama_cooldown_until > time.monotonic()
+
+
+def test_malformed_ollama_json_falls_back_to_groq(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    router = FreeAIRouter(quota_manager=SimpleNamespace(can_use=lambda _: True))
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    monkeypatch.setattr(router, "_call_ollama_text", lambda prompt: "not valid json")
+    monkeypatch.setattr(router, "_call_groq_text", lambda prompt: '[{"date_local":"2027-07-18","city":"Berlin"}]')
+
+    events, provider = router.extract_events_from_text("Parannoul", "Tour date: Berlin")
+
+    assert provider == "groq-gpt-oss"
+    assert events[0]["city"] == "Berlin"
