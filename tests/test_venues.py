@@ -127,3 +127,85 @@ def test_blocked_venue_page_does_not_skip_separately_configured_feed(monkeypatch
     assert len(events) == 1
     assert quota.checked == [("global_venues", "venue_check")]
 
+def test_venue_jsonld_is_cached_per_band_and_classified(monkeypatch):
+    html = """
+    <script type="application/ld+json">
+    {
+      "@type": "MusicEvent",
+      "name": "Parannoul live",
+      "startDate": "2027-07-18T20:00:00+02:00",
+      "performer": {"name": "Parannoul"},
+      "location": {
+        "name": "Example Hall",
+        "address": {"addressLocality": "Berlin", "addressCountry": "DE"}
+      }
+    }
+    </script>
+    """
+    class Response:
+        status_code = 200
+        text = html
+
+    monkeypatch.setattr(venues, "check_robots_txt", lambda url: True)
+    monkeypatch.setattr(venues, "request_get", lambda *args, **kwargs: Response())
+    monkeypatch.setattr(venues, "_discover_feed_urls", lambda *args: [])
+
+    config = _config()
+    config["venues"][0]["rss_url"] = None
+    config["venues"][0]["url"] = "https://venue.example/"
+    state = {}
+    quota = RecordingQuota()
+
+    first = venues.check_venues(config, state, quota)
+    second = venues.check_venues(config, state, quota)
+
+    assert len(first) == 1
+    assert first[0]["source_type"] == "venue_jsonld"
+    assert second == []
+    assert state["page_hashes"]["venue-jsonld:venue-berlin:parannoul"]
+    assert quota.checked == [
+        ("global_venues", "venue_check"),
+        ("global_venues", "venue_check"),
+    ]
+
+
+def test_venue_jsonld_cache_is_independent_for_each_band(monkeypatch):
+    html = """
+    <script type="application/ld+json">
+    {
+      "@type": "MusicEvent",
+      "name": "Parannoul live",
+      "startDate": "2027-07-18",
+      "performer": {"name": "Parannoul"},
+      "location": {
+        "address": {"addressLocality": "Berlin", "addressCountry": "DE"}
+      }
+    }
+    </script>
+    """
+    class Response:
+        status_code = 200
+        text = html
+
+    monkeypatch.setattr(venues, "check_robots_txt", lambda url: True)
+    monkeypatch.setattr(venues, "request_get", lambda *args, **kwargs: Response())
+    monkeypatch.setattr(venues, "_discover_feed_urls", lambda *args: [])
+
+    config = _config()
+    config["venues"][0]["rss_url"] = None
+    config["venues"][0]["url"] = "https://venue.example/"
+    config["bands"].append({
+        "id": "second-band",
+        "name": "Another Band",
+        "aliases": [],
+        "active": True,
+        "exclude_keywords": [],
+        "watch_regions": ["GLOBAL"],
+    })
+    state = {"page_hashes": {"venue-jsonld:venue-berlin:parannoul": "old-hash"}}
+
+    events = venues.check_venues(config, state, RecordingQuota())
+
+    assert len(events) == 1
+    assert "venue-jsonld:venue-berlin:second-band" in state["page_hashes"]
+
