@@ -71,7 +71,7 @@ def _jsonld_name_date_conflicts(name: Any, start_date: str) -> bool:
     """Reject JSON-LD whose explicit YYYYMMDD event-name prefix contradicts startDate."""
     if not isinstance(name, str):
         return False
-    match = __import__("re").match(r"^\\s*(\\d{8})(?:\\s|$)", name)
+    match = re.match(r"^\s*(\d{8})(?:\s|$)", name)
     if not match:
         return False
     try:
