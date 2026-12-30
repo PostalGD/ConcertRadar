@@ -111,13 +111,13 @@ Los feeds RSS y Atom configurados, los feeds descubiertos en promotoras y los fe
 
 ## IA opcional y control de costes
 
-La extracción de texto con IA permanece desactivada mientras `ZERO_COST_MODE = True`. Cuando se habilite deliberadamente, el enrutador de extracción de texto solo utilizará Groq y sus modelos documentados `openai/gpt-oss-120b` y `openai/gpt-oss-20b`; no hará fallback automático a Gemini, Cloudflare, Mistral u OpenRouter. Tener las claves de esos servicios en `.env` no los activa.
+La extracción semántica de texto está habilitada exclusivamente mediante Groq Free (`GROQ_FREE_TIER_ENABLED = True`). `ZERO_COST_MODE = True` sigue bloqueando Gemini/OCR, transcripción y cualquier proveedor distinto de Groq. Tener otras claves en `.env` no activa esos servicios. Radar usa `openai/gpt-oss-120b` sin fallback a un segundo modelo ante errores o 429.
 
 Groq publica límites para el plan Free por organización y modelo. Los límites exactos deben comprobarse en el panel de la cuenta. No actualices al plan Developer ni configures facturación para Radar. Si se alcanza un límite Free, el conector debe tratar el error como temporal y dejar el origen pendiente, no cambiar a un proveedor de pago.
 
 
 ### Límites internos de Groq Free
 
-La organización Groq consultada para este proyecto muestra para `openai/gpt-oss-120b` y `openai/gpt-oss-20b` 10 solicitudes/minuto, 100 solicitudes/día, 8.000 tokens/minuto y 200.000 tokens/día. Radar reserva un máximo interno de 80 solicitudes diarias compartidas entre ambos modelos, dejando margen para pruebas y otros proyectos de la organización. Cada intento HTTP se contabiliza, incluidos errores, y el contador diario se guarda en `data/state.json` mediante el gestor de cuotas existente. El crawler inyecta ese gestor en el enrutador de IA.
+La organización Groq consultada para este proyecto muestra para `openai/gpt-oss-120b` y `openai/gpt-oss-20b` 10 solicitudes/minuto, 100 solicitudes/día, 8.000 tokens/minuto y 200.000 tokens/día. Radar reserva un máximo interno de 80 solicitudes diarias para Groq, dejando margen para pruebas y otros proyectos de la organización. Cada intento HTTP se contabiliza, incluidos errores, y la reserva se escribe en `data/state.json` antes de enviar la petición. El ritmo se limita a 4 RPM (15 segundos entre peticiones) para dejar margen al límite de 8.000 TPM; cada entrada se trunca a 2.500 caracteres y la salida se limita a 400 tokens.
 
-Este límite diario no sustituye al límite de tokens/minuto o tokens/día que aplica Groq. El modo `ZERO_COST_MODE` permanece activado hasta que se decida habilitar expresamente la extracción con Groq; por tanto, registrar la clave en `.env` no inicia llamadas automáticas.
+Los límites internos reducen el riesgo de alcanzar las cuotas de Groq, pero no garantizan disponibilidad: la organización comparte sus límites con otros proyectos. La extracción solo se ejecuta cuando existe `GROQ_API_KEY`; sin clave, el crawler sigue usando las fuentes deterministas gratuitas.
