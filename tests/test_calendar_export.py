@@ -21,13 +21,13 @@ def test_export_ics_writes_all_day_event_and_escapes_text(tmp_path):
 
     export_ics_calendar([event], target)
 
-    text = target.read_text(encoding="utf-8")
+    text = target.read_bytes().decode("utf-8")
     lines = unfold_ical(text)
     assert text.startswith("BEGIN:VCALENDAR\r\n")
     assert "BEGIN:VEVENT" in lines
     assert "DTSTART;VALUE=DATE:20270610" in lines
     assert r"SUMMARY:A\, B\; C" in lines
-    assert r"LOCATION:Sala Uno\\, Madrid\\, ES" in lines
+    assert r"LOCATION:Sala Uno\, Madrid\, ES" in lines
     assert "END:VCALENDAR" in lines
 
 
@@ -43,7 +43,7 @@ def test_export_ics_preserves_local_time_without_assuming_timezone(tmp_path):
         "city": "Madrid",
     }], target)
 
-    assert "DTSTART:20270610T203000\r\n" in target.read_text(encoding="utf-8")
+    assert "DTSTART:20270610T203000\r\n" in target.read_bytes().decode("utf-8")
 
 
 def test_export_ics_skips_invalid_dates_and_times(tmp_path):
@@ -55,7 +55,7 @@ def test_export_ics_skips_invalid_dates_and_times(tmp_path):
         {"band_name": "Good event", "date_local": "2027-06-11"},
     ], target)
 
-    text = target.read_text(encoding="utf-8")
+    text = target.read_bytes().decode("utf-8")
     assert "SUMMARY:Good event" in text
     assert "SUMMARY:Bad date" not in text
     assert "SUMMARY:Bad time" not in text
