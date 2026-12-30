@@ -15,9 +15,12 @@ _RETRY_POLICY = Retry(
     read=0,
     status=2,
     backoff_factor=0.4,
-    status_forcelist=(429, 500, 502, 503, 504),
+    # A 429 may include a long Retry-After value; do not sleep inside the
+    # crawler. Let the source/provider layer record the failure and retry later.
+    status_forcelist=(500, 502, 503, 504),
     allowed_methods=frozenset({"GET"}),
-    respect_retry_after_header=True,
+    respect_retry_after_header=False,
+    backoff_max=2,
     raise_on_status=False,
 )
 
