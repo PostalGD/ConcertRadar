@@ -209,3 +209,17 @@ def test_venue_jsonld_cache_is_independent_for_each_band(monkeypatch):
     assert len(events) == 1
     assert "venue-jsonld:venue-berlin:second-band" in state["page_hashes"]
 
+def test_venue_scan_exposes_partial_failure_to_source_health(monkeypatch):
+    monkeypatch.setattr(venues, "check_robots_txt", lambda url: True)
+
+    def fail(url):
+        raise OSError("calendar unavailable")
+
+    monkeypatch.setattr(venues, "parse_feed_url", fail)
+    state = {}
+    quota = RecordingQuota()
+
+    assert venues.check_venues(_config(), state, quota) == []
+    assert state["_venues_scan_incomplete"] is True
+    assert quota.checked == []
+
