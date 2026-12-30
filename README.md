@@ -64,7 +64,7 @@ El workflow está preparado para ejecución programada y manual. Antes de habili
 
 1. Ampliar parsers deterministas para campos de RSS/Atom usados por agendas regionales; el descubrimiento RSS/Atom y el parser iCalendar básico ya están integrados.
 2. Añadir tests de integración con HTTP simulado para cada fuente habilitada.
-3. Implementada cola de reintentos persistente en `data/state.json`: backoff exponencial (15 min inicial, máximo 24 h); los fallos no marcan eventos como notificados y el estado se limpia al entregar correctamente.
+3. Implementada cola de reintentos persistente en `data/runtime/state.json`: backoff exponencial (15 min inicial, máximo 24 h); los fallos no marcan eventos como notificados y el estado se limpia al entregar correctamente.
 4. Implementar gestión de artistas desde la PWA con persistencia segura.
 5. Ampliar fuentes regionales para acercarse al objetivo de cobertura mundial.
 6. Verificar por separado el despliegue y la autenticación de la PWA.
@@ -79,7 +79,7 @@ Las páginas independientes de una web oficial y los feeds RSS configurados para
 
 Cada ejecución prepara primero los bytes de todos los artefactos y los escribe en temporales ubicados junto a sus destinos. Después registra un journal durable en `data/.publication-journal.json` y reemplaza los destinos mediante `os.replace`.
 
-- El snapshot incluye `data/state.json`, `data/events.json`, `config/bands.json` cuando cambia y los cuatro artefactos de `web/data/`.
+- El snapshot incluye los archivos mutables de `data/runtime/` y los artefactos generados localmente de `web/data/`. El catálogo semilla `config/bands.json` no se modifica.
 - Si el proceso se interrumpe durante los reemplazos, la siguiente ejecución recupera el journal **antes de leer cualquier JSON** y completa la publicación hacia delante.
 - Si el journal está corrupto o falta tanto un temporal como su destino, el proceso falla de forma cerrada: no borra el journal ni sobrescribe los datos.
 - Los reemplazos individuales son atómicos; el conjunto no es simultáneamente visible durante los milisegundos de publicación. La garantía es recuperación tras interrupción antes de continuar, no atomicidad multiarchivo instantánea para lectores externos de la PWA.
@@ -87,7 +87,7 @@ Cada ejecución prepara primero los bytes de todos los artefactos y los escribe 
 
 ## Seguridad y datos
 
-No elimines ni reemplaces `data/state.json` o `data/events.json` sin copia de seguridad. Antes de migraciones de esquema, conserva una copia y añade tests de compatibilidad.
+No elimines ni reemplaces `data/runtime/state.json` o `data/runtime/events.json` sin copia de seguridad. Estos archivos no se versionan y sobreviven a los pulls. Antes de migraciones de esquema, conserva una copia y añade tests de compatibilidad.
 
 
 ## Validación de calidad de eventos
@@ -119,7 +119,7 @@ Groq usa `openai/gpt-oss-120b` como respaldo, sin fallback a un segundo modelo a
 
 ### Límites internos de Groq Free
 
-La organización Groq consultada para este proyecto muestra para `openai/gpt-oss-120b` y `openai/gpt-oss-20b` 10 solicitudes/minuto, 100 solicitudes/día, 8.000 tokens/minuto y 200.000 tokens/día. Radar reserva un máximo interno de 80 solicitudes diarias para Groq, dejando margen para pruebas y otros proyectos de la organización. Cada intento HTTP se contabiliza, incluidos errores, y la reserva se escribe en `data/state.json` antes de enviar la petición. El ritmo se limita a 6 RPM (10 segundos entre peticiones) para dejar margen al límite de 8.000 TPM; cada entrada se trunca a 2.500 caracteres y la salida se limita a 400 tokens.
+La organización Groq consultada para este proyecto muestra para `openai/gpt-oss-120b` y `openai/gpt-oss-20b` 10 solicitudes/minuto, 100 solicitudes/día, 8.000 tokens/minuto y 200.000 tokens/día. Radar reserva un máximo interno de 80 solicitudes diarias para Groq, dejando margen para pruebas y otros proyectos de la organización. Cada intento HTTP se contabiliza, incluidos errores, y la reserva se escribe en `data/runtime/state.json` antes de enviar la petición. El ritmo se limita a 6 RPM (10 segundos entre peticiones) para dejar margen al límite de 8.000 TPM; cada entrada se trunca a 2.500 caracteres y la salida se limita a 400 tokens.
 
 Los límites internos reducen el riesgo de alcanzar las cuotas de Groq, pero no garantizan disponibilidad: la organización comparte sus límites con otros proyectos. La extracción solo se ejecuta cuando existe `GROQ_API_KEY`; sin clave, el crawler sigue usando las fuentes deterministas gratuitas.
 
@@ -162,4 +162,4 @@ Las peticiones HTTP usan reintentos acotados para errores transitorios 5xx. Las 
 
 Desde la migración de persistencia, Radar mantiene el catálogo editable, el estado de consultas, las cuotas y los eventos en `data/runtime/`. El catálogo versionado `config/bands.json` es únicamente la semilla inicial: no se modifica durante el rastreo ni al procesar comandos de Telegram. Los JSON y calendarios de `web/data/` son artefactos generados localmente y no se versionan. Así, ejecutar el crawler no ensucia la rama ni bloquea los pulls.
 
-En la primera ejecución tras actualizar, si `data/runtime/bands.json` no existe, se crea desde `config/bands.json`. Para conservar datos anteriores, copia antes de actualizar `data/state.json` y `data/events.json` a `data/runtime/state.json` y `data/runtime/events.json`, respectivamente, y copia el catálogo editable anterior a `data/runtime/bands.json`. Conserva también los JSON de `web/data/` como respaldo local.
+En la primera ejecución tras actualizar, si `data/runtime/bands.json` no existe, se crea desde `config/bands.json`. Para conservar datos anteriores, copia antes de actualizar `data/runtime/state.json` y `data/runtime/events.json` a `data/runtime/state.json` y `data/runtime/events.json`, respectivamente, y copia el catálogo editable anterior a `data/runtime/bands.json`. Conserva también los JSON de `web/data/` como respaldo local.
