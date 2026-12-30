@@ -1,0 +1,149 @@
+"""Configured venue calendars: deterministic RSS/Atom and Schema.org Event ingestion.
+
+Only explicitly configured venues are queried. Event dates must be explicit event
+metadata; feed publication timestamps are never treated as concert dates.
+"""
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from src.http_client import parse_feed_url, request_get
+from src.quota_manager import QuotaManager
+from src.sources.promoters import (
+    _discover_feed_urls,
+    _extract_promoter_jsonld_events,
+    _extract_structured_promoter_event,
+    _band_matches_text,
+)
+from src.utils import check_robots_txt, compute_hash, resolve_band_regions, utc_now_iso
+
+
+def _venue_feed_event(
+    entry: dict, band: dict, venue_cfg: dict, link: str, watch_regions: list[str]
+) -> dict[str, Any] | None:
+    """Create an event only when RSS supplies an explicit event date."""
+    raw_date = entry.get("date_local") or entry.get("event_date") or entry.get("start_date")
+    if not raw_date:
+        return None
+    try:
+        event_date = date.fromisoformat(str(raw_date)[:10])
+    except (TypeError, ValueError):
+        return None
+
+    city = str(entry.get("city") or entry.get("event_city") or venue_cfg.get("city") or "").strip()
+    if not city:
+        return None
+    country = str(
+        entry.get("country_code") or entry.get("event_country") or venue_cfg.get("country") or ""
+    ).strip().upper() or None
+    if country and len(country) != 2:
+        country = None
+    from src.utils import region_matches, make_event_key
+    if not region_matches(country, watch_regions):
+        return None
+
+    venue_name = entry.get("venue") or entry.get("event_venue") or venue_cfg.get("name")
+    return {
+        "event_key": make_event_key(band["id"], event_date.isoformat(), city, venue_name),
+        "band_id": band["id"],
+        "band_name": band["name"],
+        "date_local": event_date.isoformat(),
+        "time_local": entry.get("time_local") or entry.get("event_time"),
+        "timezone": entry.get("timezone") or venue_cfg.get("timezone"),
+        "venue": venue_name,
+        "venue_address": entry.get("venue_address") or venue_cfg.get("address"),
+        "city": city,
+        "country_code": country,
+        "status": entry.get("status") or "announced",
+        "price_min": entry.get("price_min"),
+        "price_max": entry.get("price_max"),
+        "currency": entry.get("currency"),
+        "ticket_url": entry.get("ticket_url") or link,
+        "source_type": "venue_rss",
+        "source_url": link,
+        "confidence": 0.9,
+        "raw_evidence": f"[Venue: {venue_cfg.get('name', venue_cfg.get('id', 'unknown'))}] {entry.get('title', '')}"[:160],
+        "first_seen_at": utc_now_iso(),
+        "notified": False,
+    }
+
+
+def check_venues(
+    bands_cfg: dict, state: dict, quota: QuotaManager, progress: bool = False
+) -> list[dict[str, Any]]:
+    """Check configured venue RSS/Atom feeds and JSON-LD pages with retry-safe cadence."""
+    venues = bands_cfg.get("venues") or []
+    bands = [band for band in bands_cfg.get("bands", []) if band.get("active", True)]
+    defaults = bands_cfg.get("defaults") or {}
+    if not venues or not bands:
+        return []
+
+    events: list[dict[str, Any]] = []
+    hashes = state.setdefault("page_hashes", {})
+    successful = True
+
+    for venue_cfg in venues:
+        venue_id = venue_cfg.get("id")
+        if not venue_id:
+            successful = False
+            continue
+        venue_name = venue_cfg.get("name") or venue_id
+        endpoints: list[str] = []
+        if venue_cfg.get("rss_url"):
+            endpoints.append(venue_cfg["rss_url"])
+
+        site_url = venue_cfg.get("url")
+        if site_url:
+            if not check_robots_txt(site_url):
+                continue
+            try:
+                response = request_get(site_url, timeout=15)
+                if response.status_code != 200:
+                    successful = False
+                    continue
+                for band in bands:
+                    watch_regions = resolve_band_regions(band, defaults)
+                    events.extend(_extract_promoter_jsonld_events(
+                        response.text, band, venue_cfg, site_url, watch_regions
+                    ))
+                endpoints.extend(_discover_feed_urls(response.text, site_url))
+            except Exception:
+                successful = False
+
+        for feed_url in dict.fromkeys(endpoints):
+            if site_url and not check_robots_txt(feed_url):
+                continue
+            try:
+                feed = parse_feed_url(feed_url)
+            except Exception:
+                successful = False
+                continue
+            for entry in (feed.entries or [])[:50]:
+                combined = f"{entry.get('title', '')}\n{entry.get('summary', '')}"
+                for band in bands:
+                    if not _band_matches_text(band, combined):
+                        continue
+                    watch_regions = resolve_band_regions(band, defaults)
+                    event = _venue_feed_event(entry, band, venue_cfg, entry.get("link", feed_url), watch_regions)
+                    if event is None:
+                        continue
+                    content_hash = compute_hash("|".join((
+                        str(entry.get("link", "")), str(entry.get("title", "")),
+                        str(entry.get("summary", "")), str(entry.get("event_date") or entry.get("date_local") or ""),
+                    )))
+                    key = f"venue-rss:{venue_id}:{band['id']}:{content_hash}"
+                    if key in hashes:
+                        continue
+                    hashes[key] = utc_now_iso()
+                    events.append(event)
+
+    if successful:
+        quota.mark_checked("global_venues", "venue_check")
+    if progress:
+        print(
+            f"    Salas/agendas: {len(venues)} configuradas, {len(events)} eventos; "
+            f"{'OK' if successful else 'ERROR (se reintentará)'}",
+            flush=True,
+        )
+    return events
