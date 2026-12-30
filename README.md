@@ -121,3 +121,8 @@ Groq publica límites para el plan Free por organización y modelo. Los límites
 La organización Groq consultada para este proyecto muestra para `openai/gpt-oss-120b` y `openai/gpt-oss-20b` 10 solicitudes/minuto, 100 solicitudes/día, 8.000 tokens/minuto y 200.000 tokens/día. Radar reserva un máximo interno de 80 solicitudes diarias para Groq, dejando margen para pruebas y otros proyectos de la organización. Cada intento HTTP se contabiliza, incluidos errores, y la reserva se escribe en `data/state.json` antes de enviar la petición. El ritmo se limita a 4 RPM (15 segundos entre peticiones) para dejar margen al límite de 8.000 TPM; cada entrada se trunca a 2.500 caracteres y la salida se limita a 400 tokens.
 
 Los límites internos reducen el riesgo de alcanzar las cuotas de Groq, pero no garantizan disponibilidad: la organización comparte sus límites con otros proyectos. La extracción solo se ejecuta cuando existe `GROQ_API_KEY`; sin clave, el crawler sigue usando las fuentes deterministas gratuitas.
+
+
+### Descubrimiento internacional mediante Google News
+
+Cuando Groq Free está disponible, cada banda consulta una edición regional de Google News en cada ciclo RSS. La edición rota diariamente entre Estados Unidos, Reino Unido, España, Alemania, Francia, Japón y Corea del Sur; la rotación es determinista por banda y día, por lo que cubre los siete mercados en una semana sin multiplicar por siete las peticiones de cada pasada. Se incluyen términos de conciertos en varios idiomas. Las fechas del artículo no se consideran fechas de concierto: la IA debe extraer una fecha explícita del anuncio y el validador rechaza eventos incompletos.
