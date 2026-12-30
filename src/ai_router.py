@@ -95,6 +95,21 @@ class FreeAIRouter:
         self._ollama_probe_at: float | None = None
         self._ollama_is_available = False
         self._ollama_cooldown_until = 0.0
+        self._diagnostics = {
+            "attempts": 0,
+            "valid_responses": 0,
+            "empty_responses": 0,
+            "provider_failures": 0,
+            "providers": {},
+            "last_provider": None,
+        }
+
+    def get_diagnostics(self) -> dict[str, Any]:
+        """Return a JSON-safe snapshot of extraction activity for crawler health."""
+        return {
+            **self._diagnostics,
+            "providers": dict(self._diagnostics["providers"]),
+        }
 
     def _ollama_available(self) -> bool:
         """Probe local Ollama at most once per 30 seconds; fail closed on errors."""
@@ -141,8 +156,12 @@ class FreeAIRouter:
         Extrae conciertos desde texto sucio (HTML, RSS, resultados de búsqueda).
         Devuelve (lista_de_eventos, nombre_del_proveedor_usado).
         """
-        if not raw_text or not raw_text.strip() or not self.text_extraction_available:
+        if not raw_text or not raw_text.strip():
             return [], None
+        if not self.text_extraction_available:
+            self._diagnostics["provider_failures"] += 1
+            return [], None
+        self._diagnostics["attempts"] += 1
 
         excludes = ", ".join(exclude_keywords or []) or "ninguna"
         user_prompt = (
@@ -163,12 +182,21 @@ class FreeAIRouter:
                 if response_text is not None:
                     events, valid_response = _parse_json_array(response_text)
                     if valid_response:
+                        self._diagnostics["providers"][name] = self._diagnostics["providers"].get(name, 0) + 1
+                        self._diagnostics["last_provider"] = name
+                        if events:
+                            self._diagnostics["valid_responses"] += 1
+                        else:
+                            self._diagnostics["empty_responses"] += 1
                         return events, name
                     # A malformed response is a provider failure, not a valid
                     # "no concerts" result. Continue to the next free provider.
+                    self._diagnostics["provider_failures"] += 1
             except Exception:
+                self._diagnostics["provider_failures"] += 1
                 continue
 
+        self._diagnostics["provider_failures"] += 1
         return [], None
 
     def extract_events_from_poster(
