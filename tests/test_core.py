@@ -131,3 +131,40 @@ def test_rss_does_not_use_article_publication_date_as_event_date(monkeypatch):
 
     assert events == []
     assert state.get("page_hashes", {}) == {}
+
+
+def test_rss_accepts_explicit_event_fields_without_tour_keywords(monkeypatch):
+    from src.sources import rss_feeds
+
+    entry = {
+        "title": "Summer programme",
+        "summary": "An announcement from the venue",
+        "link": "https://example.test/structured-event",
+        "event_date": "2027-07-14",
+        "event_city": "Osaka",
+        "event_country": "JP",
+    }
+    monkeypatch.setattr(
+        rss_feeds.feedparser,
+        "parse",
+        lambda url: type("Feed", (), {"entries": [entry]})(),
+    )
+
+    class DisabledAI:
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+    state = {}
+    events = rss_feeds._process_rss_url(
+        "https://example.test/feed",
+        {"id": "band", "name": "Band"},
+        ["GLOBAL"],
+        state,
+        DisabledAI(),
+    )
+
+    assert len(events) == 1
+    assert events[0]["date_local"] == "2027-07-14"
+    assert events[0]["city"] == "Osaka"
+    assert events[0]["country_code"] == "JP"
+    assert state["page_hashes"]
