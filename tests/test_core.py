@@ -478,3 +478,63 @@ def test_rss_reprocesses_changed_content_at_same_url(monkeypatch):
     assert len(second) == 1
     assert second[0]["date_local"] == "2027-10-05"
 
+
+def test_rss_without_ai_only_marks_individually_parsed_entries(monkeypatch):
+    from src.sources import rss_feeds
+
+    structured = {
+        "title": "Band announces concert in Berlin",
+        "summary": "Confirmed live date",
+        "link": "https://example.test/berlin",
+        "event_date": "2027-11-02",
+        "event_city": "Berlin",
+        "event_country": "DE",
+    }
+    unstructured = {
+        "title": "Band announces concert tour dates",
+        "summary": "More cities to be announced",
+        "link": "https://example.test/tour",
+    }
+    monkeypatch.setattr(
+        rss_feeds.feedparser,
+        "parse",
+        lambda url: type("Feed", (), {"entries": [structured, unstructured]})(),
+    )
+
+    class DisabledAI:
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+    state = {}
+    band = {"id": "band", "name": "Band", "exclude_keywords": []}
+    first = rss_feeds._process_rss_url(
+        "https://example.test/feed", band, ["GLOBAL"], state, DisabledAI()
+    )
+
+    assert len(first) == 1
+    assert len(state["page_hashes"]) == 1
+    assert rss_feeds._rss_entry_hash(
+        "band", structured, structured["link"]
+    ) in state["page_hashes"]
+    assert rss_feeds._rss_entry_hash(
+        "band", unstructured, unstructured["link"]
+    ) not in state["page_hashes"]
+
+    class AvailableAI:
+        def __init__(self):
+            self.raw_text = None
+
+        def extract_events_from_text(self, **kwargs):
+            self.raw_text = kwargs["raw_text"]
+            return [], "test-provider"
+
+    ai = AvailableAI()
+    second = rss_feeds._process_rss_url(
+        "https://example.test/feed", band, ["GLOBAL"], state, ai
+    )
+
+    assert second == []
+    assert "Band announces concert tour dates" in ai.raw_text
+    assert "Band announces concert in Berlin" not in ai.raw_text
+    assert len(state["page_hashes"]) == 2
+
