@@ -61,7 +61,7 @@ def validate_event(event: object) -> tuple[dict | None, str | None]:
         return None, "missing_city"
 
     raw_date = normalized.get("date_local")
-    if not isinstance(raw_date, str) or not re.fullmatch(r"\d{4}-\\d{2}-\\d{2}", raw_date.strip()):
+    if not isinstance(raw_date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_date.strip()):
         return None, "invalid_date_format"
     try:
         date_local = date.fromisoformat(raw_date.strip()).isoformat()
@@ -85,7 +85,7 @@ def validate_event(event: object) -> tuple[dict | None, str | None]:
 
     time_local = normalized.get("time_local")
     if time_local not in (None, ""):
-        if not isinstance(time_local, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?", time_local.strip()):
+        if not isinstance(time_local, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?", time_local.strip()):
             normalized["time_local"] = None
         else:
             normalized["time_local"] = time_local.strip()[:5]
