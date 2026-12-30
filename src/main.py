@@ -128,8 +128,11 @@ def run_radar() -> dict:
 
         # Resolver MusicBrainz MBID una sola vez si falta
         ext_ids = band.setdefault("external_ids", {})
-        if not ext_ids.get("musicbrainz_mbid"):
+        if not ext_ids.get("musicbrainz_mbid") and quota.is_due_for_check(band_id, "musicbrainz_mbid", 168):
             mbid = resolve_musicbrainz_mbid(band["name"])
+            # Persistir el intento incluso si no hay coincidencia evita repetir
+            # consultas fallidas a MusicBrainz en cada ejecución del radar.
+            quota.mark_checked(band_id, "musicbrainz_mbid")
             if mbid:
                 ext_ids["musicbrainz_mbid"] = mbid
                 bands_modified = True
