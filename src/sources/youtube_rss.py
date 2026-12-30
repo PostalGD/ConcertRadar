@@ -87,11 +87,16 @@ def fetch_youtube_rss_events(
     if not ai_router.text_extraction_available:
         return []
 
-    channel_id = _resolve_channel_id(band, state)
-    if not channel_id:
+    try:
+        channel_id = _resolve_channel_id(band, state)
+        if not channel_id:
+            return []
+        feed_url = f"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}"
+        feed = parse_feed_url(feed_url)
+    except Exception:
+        # A transient YouTube/HTTP failure must not stop the rest of the crawl
+        # or advance this source's cadence.
         return []
-    feed_url = f"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}"
-    feed = parse_feed_url(feed_url)
     page_hashes = state.setdefault("page_hashes", {})
     pending = []
     for entry in (feed.entries or [])[:15]:
