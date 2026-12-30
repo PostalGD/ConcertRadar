@@ -311,22 +311,28 @@ def clean_google_redirect(url: str) -> str:
 
 _ROBOTS_CACHE: dict[str, tuple[float, str, RobotFileParser | None]] = {}
 _ROBOTS_CACHE_LOCK = threading.Lock()
+_ROBOTS_ORIGIN_LOCKS: dict[str, threading.Lock] = {}
 _ROBOTS_CACHE_TTL_SECONDS = 6 * 60 * 60
 _ROBOTS_FAILURE_TTL_SECONDS = 15 * 60
 
 
 def check_robots_txt_status(url: str, timeout: int = 8) -> str:
     """Return allowed, blocked, or unavailable; cache one robots policy per origin."""
+    origin = ""
     try:
         parsed = urlparse(url)
         origin = f"{parsed.scheme}://{parsed.netloc}"
         robots_url = f"{origin}/robots.txt"
-        now = time.monotonic()
 
-        # Serialize cache misses so parallel page fetches for one host do not
-        # download the same robots.txt several times.
+        # Use a per-origin lock: parallel URLs on one site share one robots fetch,
+        # while unrelated domains can still be checked concurrently.
         with _ROBOTS_CACHE_LOCK:
-            cached = _ROBOTS_CACHE.get(origin)
+            origin_lock = _ROBOTS_ORIGIN_LOCKS.setdefault(origin, threading.Lock())
+
+        with origin_lock:
+            now = time.monotonic()
+            with _ROBOTS_CACHE_LOCK:
+                cached = _ROBOTS_CACHE.get(origin)
             if cached and cached[0] > now:
                 _expires, status, parser = cached
                 if status != "allowed" or parser is None:
@@ -338,33 +344,40 @@ def check_robots_txt_status(url: str, timeout: int = 8) -> str:
                 headers={"User-Agent": USER_AGENT},
                 timeout=timeout,
             )
-            if response.status_code == 404 or 400 <= response.status_code < 500 and response.status_code not in {401, 403, 429}:
-                _ROBOTS_CACHE[origin] = (now + _ROBOTS_CACHE_TTL_SECONDS, "allowed", None)
+            if response.status_code == 404 or (
+                400 <= response.status_code < 500
+                and response.status_code not in {401, 403, 429}
+            ):
+                cache_value = (now + _ROBOTS_CACHE_TTL_SECONDS, "allowed", None)
+                with _ROBOTS_CACHE_LOCK:
+                    _ROBOTS_CACHE[origin] = cache_value
                 return "allowed"
             if response.status_code in {401, 403, 429}:
-                _ROBOTS_CACHE[origin] = (now + _ROBOTS_CACHE_TTL_SECONDS, "blocked", None)
+                cache_value = (now + _ROBOTS_CACHE_TTL_SECONDS, "blocked", None)
+                with _ROBOTS_CACHE_LOCK:
+                    _ROBOTS_CACHE[origin] = cache_value
                 return "blocked"
             if response.status_code >= 500:
-                _ROBOTS_CACHE[origin] = (now + _ROBOTS_FAILURE_TTL_SECONDS, "unavailable", None)
+                cache_value = (now + _ROBOTS_FAILURE_TTL_SECONDS, "unavailable", None)
+                with _ROBOTS_CACHE_LOCK:
+                    _ROBOTS_CACHE[origin] = cache_value
                 return "unavailable"
 
             parser = RobotFileParser()
             parser.parse(response.text.splitlines())
-            status = "allowed" if parser.can_fetch(USER_AGENT, url) else "blocked"
-            _ROBOTS_CACHE[origin] = (now + _ROBOTS_CACHE_TTL_SECONDS, "allowed", parser)
-            return status
+            cache_value = (now + _ROBOTS_CACHE_TTL_SECONDS, "allowed", parser)
+            with _ROBOTS_CACHE_LOCK:
+                _ROBOTS_CACHE[origin] = cache_value
+            return "allowed" if parser.can_fetch(USER_AGENT, url) else "blocked"
     except Exception:
-        try:
-            origin = f"{urlparse(url).scheme}://{urlparse(url).netloc}"
-            _ROBOTS_CACHE[origin] = (
-                time.monotonic() + _ROBOTS_FAILURE_TTL_SECONDS,
-                "unavailable",
-                None,
-            )
-        except Exception:
-            pass
+        if origin:
+            with _ROBOTS_CACHE_LOCK:
+                _ROBOTS_CACHE[origin] = (
+                    time.monotonic() + _ROBOTS_FAILURE_TTL_SECONDS,
+                    "unavailable",
+                    None,
+                )
         return "unavailable"
-
 
 def check_robots_txt(url: str, timeout: int = 8) -> bool:
     """Compatibility wrapper: only an explicit allowed policy permits fetching."""
