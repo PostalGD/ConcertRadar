@@ -135,6 +135,7 @@ def _save_runtime_snapshot(
             "last_run_at": state.get("last_run_at"),
             "quotas": quota.get_summary(),
             "tour_history": state.get("tour_history", {}),
+            "source_health": state.get("source_health", {}),
         }),
     }
     if bands_modified:
