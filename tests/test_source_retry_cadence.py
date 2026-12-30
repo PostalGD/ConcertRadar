@@ -100,3 +100,51 @@ def test_promoter_scan_reports_each_promoter(capsys):
     assert "[Promotora 1/2] Promoter One: OK" in output
     assert "[Promotora 2/2] Promoter Two: iniciando" in output
     assert "[Promotora 2/2] Promoter Two: OK" in output
+
+
+
+def test_promoter_scan_exposes_incomplete_state_after_feed_failure(monkeypatch):
+    monkeypatch.setattr(
+        promoters,
+        "parse_feed_url",
+        lambda url: (_ for _ in ()).throw(OSError("temporary network failure")),
+    )
+    state = {}
+    config = {
+        "defaults": {"watch_regions": ["GLOBAL"]},
+        "promoters_and_festivals": [{
+            "id": "promoter", "name": "Promoter",
+            "rss_url": "https://promoter.example/feed.xml", "url": None,
+        }],
+        "bands": [{
+            "id": "band", "name": "Band", "active": True,
+            "aliases": [], "exclude_keywords": [], "watch_regions": ["GLOBAL"],
+        }],
+    }
+
+    promoters.check_promoters_and_festivals(
+        config, state, RecordingQuota(), DisabledAI()
+    )
+
+    assert state["_promoters_scan_incomplete"] is True
+
+
+def test_promoter_scan_exposes_complete_state_when_all_endpoints_succeed():
+    state = {}
+    config = {
+        "defaults": {"watch_regions": ["GLOBAL"]},
+        "promoters_and_festivals": [{
+            "id": "promoter", "name": "Promoter",
+            "rss_url": None, "url": None,
+        }],
+        "bands": [{
+            "id": "band", "name": "Band", "active": True,
+            "aliases": [], "exclude_keywords": [], "watch_regions": ["GLOBAL"],
+        }],
+    }
+
+    promoters.check_promoters_and_festivals(
+        config, state, RecordingQuota(), DisabledAI()
+    )
+
+    assert state["_promoters_scan_incomplete"] is False
