@@ -158,6 +158,40 @@ def _clear_notification_retry(state: dict, event_key: str) -> None:
             state.pop("notification_retries", None)
 
 
+def _deliver_pending_notifications(
+    events: list[dict],
+    state: dict,
+    send_message=send_telegram_message,
+    sleep=time.sleep,
+    min_interval_seconds: float = 1.05,
+) -> int:
+    """Deliver due alerts with persistent retries and Telegram per-chat pacing."""
+    sent_count = 0
+    last_attempt_at: float | None = None
+    for event in events:
+        event_key = event.get("event_key")
+        if (
+            event.get("notified", False)
+            or event.get("status") == "cancelled"
+            or not event_key
+            or not _notification_retry_due(state, event_key)
+        ):
+            continue
+        if last_attempt_at is not None:
+            elapsed = time.perf_counter() - last_attempt_at
+            remaining = min_interval_seconds - elapsed
+            if remaining > 0:
+                sleep(remaining)
+        last_attempt_at = time.perf_counter()
+        if send_message(format_event_message(event)):
+            event["notified"] = True
+            _clear_notification_retry(state, event_key)
+            sent_count += 1
+        else:
+            _record_notification_failure(state, event_key)
+    return sent_count
+
+
 def _source_is_due(quota: QuotaManager, entity_id: str, source: str, interval_hours: int, force: bool) -> bool:
     """Return whether a source should run, optionally bypassing its cooldown."""
     return force or quota.is_due_for_check(entity_id, source, interval_hours)
@@ -277,21 +311,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     notify_enabled = defaults.get("notify_on_new_event", True)
     sent_count = 0
     if notify and notify_enabled:
-        pending = [
-            ev for ev in merged_events
-            if not ev.get("notified", False)
-            and ev.get("status") != "cancelled"
-            and ev.get("event_key")
-            and _notification_retry_due(state, ev["event_key"])
-        ]
-        for ev in pending:
-            event_key = ev["event_key"]
-            if send_telegram_message(format_event_message(ev)):
-                ev["notified"] = True
-                _clear_notification_retry(state, event_key)
-                sent_count += 1
-            else:
-                _record_notification_failure(state, event_key)
+        sent_count = _deliver_pending_notifications(merged_events, state)
         # Email is an optional paid-risk provider and is intentionally disabled in zero-cost mode.
 
     # 6. Guardar archivos actualizados y exportar datos a la PWA (web/data/)
