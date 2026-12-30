@@ -14,6 +14,7 @@ Orquestador principal de Radar de Conciertos:
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import json
 import time
 from pathlib import Path
@@ -103,6 +104,55 @@ def sync_web_data(bands_cfg: dict, events_data: dict, quota: QuotaManager, state
             "tour_history": state.get("tour_history", {}),
         },
     )
+
+
+def _notification_retry_due(state: dict, event_key: str, now: datetime | None = None) -> bool:
+    """Return whether a failed notification is eligible for another attempt."""
+    retry = (state.get("notification_retries") or {}).get(event_key)
+    if not isinstance(retry, dict):
+        return True
+    raw_next = retry.get("next_attempt_at")
+    if not raw_next:
+        return True
+    try:
+        next_attempt = datetime.fromisoformat(str(raw_next).replace("Z", "+00:00"))
+        if next_attempt.tzinfo is None:
+            next_attempt = next_attempt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return True
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    return current >= next_attempt
+
+
+def _record_notification_failure(
+    state: dict, event_key: str, now: datetime | None = None
+) -> dict:
+    """Persist exponential retry timing, capped at one attempt per 24 hours."""
+    retries = state.setdefault("notification_retries", {})
+    previous = retries.get(event_key) or {}
+    attempts = int(previous.get("attempts", 0)) + 1
+    delay_minutes = min(15 * (2 ** min(attempts - 1, 7)), 24 * 60)
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    next_attempt = current + timedelta(minutes=delay_minutes)
+    record = {
+        "attempts": attempts,
+        "last_attempt_at": current.astimezone(timezone.utc).isoformat(),
+        "next_attempt_at": next_attempt.astimezone(timezone.utc).isoformat(),
+    }
+    retries[event_key] = record
+    return record
+
+
+def _clear_notification_retry(state: dict, event_key: str) -> None:
+    retries = state.get("notification_retries")
+    if isinstance(retries, dict):
+        retries.pop(event_key, None)
+        if not retries:
+            state.pop("notification_retries", None)
 
 
 def _source_is_due(quota: QuotaManager, entity_id: str, source: str, interval_hours: int, force: bool) -> bool:
@@ -224,11 +274,21 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     notify_enabled = defaults.get("notify_on_new_event", True)
     sent_count = 0
     if notify and notify_enabled:
-        pending = [ev for ev in merged_events if not ev.get("notified", False) and ev.get("status") != "cancelled"]
+        pending = [
+            ev for ev in merged_events
+            if not ev.get("notified", False)
+            and ev.get("status") != "cancelled"
+            and ev.get("event_key")
+            and _notification_retry_due(state, ev["event_key"])
+        ]
         for ev in pending:
+            event_key = ev["event_key"]
             if send_telegram_message(format_event_message(ev)):
                 ev["notified"] = True
+                _clear_notification_retry(state, event_key)
                 sent_count += 1
+            else:
+                _record_notification_failure(state, event_key)
         # Email is an optional paid-risk provider and is intentionally disabled in zero-cost mode.
 
     # 6. Guardar archivos actualizados y exportar datos a la PWA (web/data/)
