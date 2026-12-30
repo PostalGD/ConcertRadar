@@ -147,8 +147,7 @@ def run_radar() -> dict:
 
         # Explicitly configured iCalendar calendars are free and parsed locally.
         if quota.is_due_for_check(band_id, "ical", interval_h):
-            collected_events.extend(fetch_ical_events(band, watch_regions, state))
-            quota.mark_checked(band_id, "ical")
+            collected_events.extend(fetch_ical_events(band, watch_regions, state, quota))
 
         # Zero-cost hard policy: only public/no-key sources are enabled by default.
         # Ticketmaster and YouTube require API keys/quotas; they are deliberately disabled.
