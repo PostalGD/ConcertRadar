@@ -347,7 +347,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     collected_events: list[dict] = []
     bands = [b for b in bands_cfg.get("bands", []) if b.get("active", True)]
     run_started = time.perf_counter()
-    run_started_at = utc_now_iso()
+    run_started_at = datetime.now(timezone.utc)
     checkpoint_new_events = 0
     checkpoint_rejections: dict[str, int] = {}
 
@@ -527,7 +527,11 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             if not isinstance(record, dict):
                 continue
             attempted_at = str(record.get("last_attempt_at") or "")
-            if attempted_at < run_started_at:
+            try:
+                attempted_at_dt = datetime.fromisoformat(attempted_at.replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if attempted_at_dt < run_started_at:
                 continue
             sources_attempted += 1
             status = record.get("status")
