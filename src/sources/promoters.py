@@ -8,6 +8,7 @@ Conector de promotoras y festivales (ej. Route Resurrection, Madness Live!, Live
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
 from urllib.parse import quote_plus, urljoin, urlparse
 
@@ -223,7 +224,7 @@ def check_promoters_and_festivals(
 
     total_promoters = len(promoters)
     for promoter_index, prom in enumerate(promoters, start=1):
-        promoter_started = __import__("time").perf_counter()
+        promoter_started = time.perf_counter()
         prom_id = prom.get("id") or "promoter"
         prom_name = prom.get("name") or prom_id
         rss_url = prom.get("rss_url")
