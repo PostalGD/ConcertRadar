@@ -28,6 +28,7 @@ from src.notifier import (
 from src.quota_manager import QuotaManager
 from src.sources.jambase_api import fetch_jambase_events
 from src.sources.official_site import check_official_site
+from src.sources.ical_feeds import fetch_ical_events
 from src.sources.promoters import check_promoters_and_festivals
 from src.sources.rss_feeds import fetch_rss_events
 from src.sources.social_and_video import fetch_bluesky_events, fetch_youtube_events
@@ -143,6 +144,11 @@ def run_radar() -> dict:
 
         if quota.is_due_for_check(band_id, "rss", interval_h):
             collected_events.extend(fetch_rss_events(band, watch_regions, state, quota, ai_router))
+
+        # Explicitly configured iCalendar calendars are free and parsed locally.
+        if quota.is_due_for_check(band_id, "ical", interval_h):
+            collected_events.extend(fetch_ical_events(band, watch_regions, state))
+            quota.mark_checked(band_id, "ical")
 
         # Zero-cost hard policy: only public/no-key sources are enabled by default.
         # Ticketmaster and YouTube require API keys/quotas; they are deliberately disabled.
