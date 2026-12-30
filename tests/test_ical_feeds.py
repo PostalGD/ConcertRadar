@@ -172,3 +172,49 @@ def test_fetch_ical_events_deduplicates_urls_and_skips_unchanged_content(monkeyp
 def test_fetch_ical_events_skips_non_http_urls():
     band = {**BAND, "sources": {"ical_feeds": ["file:///tmp/calendar.ics", "javascript:alert(1)"]}}
     assert fetch_ical_events(band, ["GLOBAL"], {}) == []
+
+def test_fetch_ical_events_does_not_mark_failed_download_as_checked(monkeypatch):
+    from requests import RequestException
+    from src.sources import ical_feeds
+
+    def fail_get(url, **kwargs):
+        raise RequestException("temporary network failure")
+
+    monkeypatch.setattr(ical_feeds.requests, "get", fail_get)
+
+    class DummyQuota:
+        def __init__(self):
+            self.checked = []
+
+        def mark_checked(self, band_id, source):
+            self.checked.append((band_id, source))
+
+    quota = DummyQuota()
+    band = {**BAND, "sources": {"ical_feeds": ["https://example.test/calendar.ics"]}}
+
+    assert fetch_ical_events(band, ["GLOBAL"], {}, quota) == []
+    assert quota.checked == []
+
+
+def test_fetch_ical_events_marks_successful_empty_calendar_as_checked(monkeypatch):
+    from src.sources import ical_feeds
+
+    response = type("Response", (), {
+        "text": "BEGIN:VCALENDAR\\r\\nVERSION:2.0\\r\\nEND:VCALENDAR\\r\\n",
+        "raise_for_status": lambda self: None,
+    })()
+    monkeypatch.setattr(ical_feeds.requests, "get", lambda *args, **kwargs: response)
+
+    class DummyQuota:
+        def __init__(self):
+            self.checked = []
+
+        def mark_checked(self, band_id, source):
+            self.checked.append((band_id, source))
+
+    quota = DummyQuota()
+    band = {**BAND, "sources": {"ical_feeds": ["https://example.test/calendar.ics"]}}
+
+    assert fetch_ical_events(band, ["GLOBAL"], {}, quota) == []
+    assert quota.checked == [("band", "ical")]
+
