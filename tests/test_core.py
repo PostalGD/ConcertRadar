@@ -289,6 +289,42 @@ def test_promoter_rss_extracts_structured_event_without_ai(monkeypatch):
     assert second_run == []
 
 
+def test_promoter_google_news_fallback_is_skipped_without_text_provider(monkeypatch):
+    from src.sources import promoters
+
+    calls = []
+    monkeypatch.setattr(promoters.feedparser, "parse", lambda url: calls.append(url))
+
+    class DisabledAI:
+        text_extraction_available = False
+
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+    class DummyQuota:
+        def mark_checked(self, entity_id, source):
+            pass
+
+    config = {
+        "defaults": {"watch_regions": ["GLOBAL"]},
+        "promoters_and_festivals": [{
+            "id": "global-promoter", "name": "Global Promoter",
+            "country": "US", "url": None, "rss_url": None,
+        }],
+        "bands": [{
+            "id": "band", "name": "Band", "active": True,
+            "aliases": [], "exclude_keywords": [], "watch_regions": ["GLOBAL"],
+        }],
+    }
+
+    events = promoters.check_promoters_and_festivals(
+        config, {}, DummyQuota(), DisabledAI()
+    )
+
+    assert events == []
+    assert calls == []
+
+
 def test_promoter_site_is_retried_when_ai_extraction_is_unavailable(monkeypatch):
     from src.sources import promoters
 
