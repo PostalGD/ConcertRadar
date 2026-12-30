@@ -498,10 +498,25 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
                 progress, state, band_id, "ticketmaster",
             ))
 
-        # --- Fuentes diarias / cada 24-48h (busqueda web gratuita) ---
-        web_interval = max(24, interval_h)
-        # Search vendors and metered APIs are disabled to guarantee 0 EUR.
-        # Historical Setlist.fm enrichment is also disabled: API terms/limits may change.
+        # --- Búsqueda web de refuerzo, con cuotas gratuitas y cadencia semanal ---
+        # Tavily Free: 1.000 créditos/mes sin tarjeta; activación explícita.
+        if os.getenv("TAVILY_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"} and os.getenv("TAVILY_API_KEY") and _source_is_due(quota, band_id, "tavily", 168, force):
+            collected_events.extend(_run_source(
+                "Tavily Free",
+                lambda: fetch_tavily_events(band, watch_regions, quota, ai_router),
+                progress, state, band_id, "tavily",
+            ))
+
+        # SerpApi Free: verify the account is actually on the $0 plan before searching.
+        if os.getenv("SERPAPI_API_KEY") and _source_is_due(quota, band_id, "serpapi", 168, force):
+            collected_events.extend(_run_source(
+                "SerpApi Free",
+                lambda: fetch_serpapi_events(band, watch_regions, quota, ai_router),
+                progress, state, band_id, "serpapi",
+            ))
+
+        # JamBase/TinyFish/Setlist.fm remain disabled until their current free-tier
+        # terms, endpoints and historical-event mapping have been verified.
 
         # Commit each completed band independently. If a later source hangs or the
         # process is interrupted, earlier events, hashes and cadence markers survive.
