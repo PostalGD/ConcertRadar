@@ -448,6 +448,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             lambda: check_venues(bands_cfg, state, quota, progress=progress),
             progress, state, "global", "venues",
         ))
+        state.pop("_venues_scan_incomplete", None)
 
     # Checkpoint global sources too, so completed promoter/venue work survives
     # even if a future post-processing or notification step fails.
