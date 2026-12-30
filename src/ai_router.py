@@ -26,6 +26,20 @@ GROQ_MIN_REQUEST_INTERVAL_SECONDS = 10.0  # 6 RPM; keeps worst-case prompt + com
 GROQ_MAX_INPUT_CHARS = 2500
 GROQ_MAX_COMPLETION_TOKENS = 400
 
+# Cloud providers are opt-in and must use accounts explicitly kept on free tiers.
+# The local counters are deliberately conservative; provider quotas may be lower.
+GEMINI_FREE_TIER_ENABLED = os.getenv("GEMINI_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_MIN_REQUEST_INTERVAL_SECONDS = 4.0
+GEMINI_MAX_INPUT_CHARS = 6000
+GEMINI_MAX_COMPLETION_TOKENS = 700
+
+CLOUDFLARE_FREE_TIER_ENABLED = os.getenv("CLOUDFLARE_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+CLOUDFLARE_MODEL = "@cf/zai-org/glm-4.7-flash"
+CLOUDFLARE_MIN_REQUEST_INTERVAL_SECONDS = 0.5
+CLOUDFLARE_MAX_INPUT_CHARS = 6000
+CLOUDFLARE_MAX_COMPLETION_TOKENS = 500
+
 OLLAMA_ENABLED = os.getenv("OLLAMA_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b-instruct")
@@ -131,6 +145,8 @@ class FreeAIRouter:
         self.quota_manager = quota_manager
         self.persist_quota = persist_quota
         self._last_groq_request_at: float | None = None
+        self._last_gemini_request_at: float | None = None
+        self._last_cloudflare_request_at: float | None = None
         self._ollama_probe_at: float | None = None
         self._ollama_is_available = False
         self._ollama_cooldown_until = 0.0
@@ -146,6 +162,8 @@ class FreeAIRouter:
             "provider_errors": {},
             "last_ollama_error": None,
             "last_groq_error": None,
+            "last_gemini_error": None,
+            "last_cloudflare_error": None,
         }
 
     def _record_provider_error(self, provider: str, reason: str) -> None:
@@ -197,14 +215,27 @@ class FreeAIRouter:
 
     @property
     def text_extraction_available(self) -> bool:
-        """True when a quota-eligible Groq provider or local Ollama is reachable."""
+        """True when at least one explicitly enabled, quota-eligible provider is available."""
         groq_available = (
             GROQ_FREE_TIER_ENABLED
             and bool(os.getenv("GROQ_API_KEY"))
             and self.quota_manager is not None
             and self.quota_manager.can_use("groq")
         )
-        return groq_available or self._ollama_available()
+        gemini_available = (
+            GEMINI_FREE_TIER_ENABLED
+            and bool(os.getenv("GEMINI_API_KEY"))
+            and self.quota_manager is not None
+            and self.quota_manager.can_use("gemini")
+        )
+        cloudflare_available = (
+            CLOUDFLARE_FREE_TIER_ENABLED
+            and bool(os.getenv("CLOUDFLARE_ACCOUNT_ID"))
+            and bool(os.getenv("CLOUDFLARE_API_TOKEN"))
+            and self.quota_manager is not None
+            and self.quota_manager.can_use("cloudflare")
+        )
+        return groq_available or gemini_available or cloudflare_available or self._ollama_available()
 
     def extract_events_from_text(
         self,
@@ -231,11 +262,15 @@ class FreeAIRouter:
             f"Contenido a analizar:\n{raw_text[:OLLAMA_MAX_INPUT_CHARS]}"
         )
 
-        # Local GPU inference first; Groq Free is a fallback only.
-        providers = [
-            ("ollama-qwen3-4b", self._call_ollama_text),
-            ("groq-gpt-oss", self._call_groq_text),
-        ]
+        # Local inference first, then opt-in free-tier cloud fallbacks.
+        # Groq remains last because its shared free quota is deliberately small.
+        providers = [("ollama-qwen3-4b", self._call_ollama_text)]
+        if GEMINI_FREE_TIER_ENABLED and os.getenv("GEMINI_API_KEY") and self.quota_manager is not None and self.quota_manager.can_use("gemini"):
+            providers.append(("gemini-flash-lite", self._call_gemini_text))
+        if CLOUDFLARE_FREE_TIER_ENABLED and os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN") and self.quota_manager is not None and self.quota_manager.can_use("cloudflare"):
+            providers.append(("cloudflare-glm-4.7-flash", self._call_cloudflare_text))
+        if GROQ_FREE_TIER_ENABLED and os.getenv("GROQ_API_KEY") and self.quota_manager is not None and self.quota_manager.can_use("groq"):
+            providers.append(("groq-gpt-oss", self._call_groq_text))
 
         for name, fn in providers:
             try:
@@ -247,9 +282,14 @@ class FreeAIRouter:
                         self._diagnostics["last_provider"] = name
                         if events:
                             self._diagnostics["valid_responses"] += 1
-                        else:
-                            self._diagnostics["empty_responses"] += 1
-                        return events, name
+                            return events, name
+                        self._diagnostics["empty_responses"] += 1
+                        # A small local model's empty result is not conclusive.
+                        # Give one configured cloud model a second opinion, but do
+                        # not cascade through every provider after a valid empty result.
+                        if name == "ollama-qwen3-4b" and len(providers) > 1:
+                            continue
+                        return [], name
                     # A malformed response is a provider failure, not a valid
                     # "no concerts" result. Continue to the next free provider.
                     self._diagnostics["provider_failures"] += 1
