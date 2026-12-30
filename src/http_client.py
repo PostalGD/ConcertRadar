@@ -1,0 +1,37 @@
+"""Shared bounded HTTP client for public-source ingestion."""
+
+from __future__ import annotations
+
+import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+from src.utils import USER_AGENT
+
+_RETRY_POLICY = Retry(
+    total=2,
+    connect=2,
+    read=0,
+    status=2,
+    backoff_factor=0.4,
+    status_forcelist=(429, 500, 502, 503, 504),
+    allowed_methods=frozenset({"GET"}),
+    respect_retry_after_header=True,
+    raise_on_status=False,
+)
+
+
+def build_session() -> requests.Session:
+    """Create an isolated session with bounded retries for transient GET failures."""
+    session = requests.Session()
+    session.headers.update({"User-Agent": USER_AGENT})
+    adapter = HTTPAdapter(max_retries=_RETRY_POLICY, pool_connections=4, pool_maxsize=8)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
+    return session
+
+
+def request_get(url: str, *, timeout: float = 12, headers: dict | None = None, params: dict | None = None):
+    """Perform a GET with an explicit timeout and conservative transient retries."""
+    with build_session() as session:
+        return session.get(url, timeout=timeout, headers=headers, params=params)
