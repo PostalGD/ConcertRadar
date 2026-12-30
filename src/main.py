@@ -480,6 +480,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
 
     # 6. Guardar archivos actualizados y exportar datos a la PWA (web/data/)
     state["last_run_at"] = utc_now_iso()
+    state["ai_diagnostics"] = ai_router.get_diagnostics()
     events_data["updated_at"] = utc_now_iso()
     events_data["events"] = merged_events
 
