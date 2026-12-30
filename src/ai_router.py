@@ -2,8 +2,8 @@
 Cost-controlled concert extraction router.
 
 Text extraction order:
-1. Groq Free, when its independently persisted daily budget is available.
-2. Local Ollama, when its localhost API is reachable.
+1. Local Ollama, when its localhost API is reachable.
+2. Groq Free, when its independently persisted daily budget is available.
 
 Paid-risk providers remain disabled. Local inference has no API quota or per-request
 fee; it is optional and never required for the crawler to run.
