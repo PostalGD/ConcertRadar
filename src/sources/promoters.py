@@ -113,7 +113,15 @@ def _discover_feed_urls(html: str, page_url: str) -> list[str]:
         mime = str(tag.get("type") or "").split(";", 1)[0].strip().lower()
         if "alternate" not in rel_values or mime not in accepted_types:
             continue
-        candidate = urljoin(page_url, str(tag["href"]).strip())
+        raw_href = str(tag["href"]).strip()
+        if not raw_href or raw_href == "//":
+            continue
+        # A network-path reference must include an authority; urljoin("//", base)
+        # otherwise normalizes the malformed value to the page URL itself.
+        raw_parsed = urlparse(raw_href)
+        if raw_href.startswith("//") and not raw_parsed.netloc:
+            continue
+        candidate = urljoin(page_url, raw_href)
         parsed = urlparse(candidate)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             continue
