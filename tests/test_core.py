@@ -221,7 +221,13 @@ def test_fetch_rss_events_supports_multiple_configured_feeds_and_deduplicates(mo
         "https://example.test/alerts",
         "https://example.test/venue",
         "https://example.test/festival",
-        "https://news.google.com/rss/search?q=%22Band%22+concert&hl=es&gl=ES&ceid=ES:es",
+        rss_feeds._google_news_locale_for_band("band") and (
+            "https://news.google.com/rss/search?q=%22Band%22+concert&hl="
+            + rss_feeds._google_news_locale_for_band("band")[0]
+            + "&gl=" + rss_feeds._google_news_locale_for_band("band")[1]
+            + "&ceid=" + rss_feeds._google_news_locale_for_band("band")[1]
+            + ":" + rss_feeds._google_news_locale_for_band("band")[0]
+        ),
     ]
     assert quota.checked == [("band", "rss")]
 
@@ -952,3 +958,20 @@ def test_source_is_due_force_bypasses_cooldown_without_mutating_quota():
     quota = CoolingQuota()
     assert _source_is_due(quota, "band", "rss", 24, force=False) is False
     assert _source_is_due(quota, "band", "rss", 24, force=True) is True
+
+
+
+def test_google_news_locale_rotation_covers_seven_regions_deterministically():
+    from src.sources.rss_feeds import GOOGLE_NEWS_LOCALES, _google_news_locale_for_band
+
+    selected = {
+        _google_news_locale_for_band("band", day_number=day)
+        for day in range(7)
+    }
+    assert selected == set(GOOGLE_NEWS_LOCALES)
+    assert _google_news_locale_for_band("band", day_number=42) == _google_news_locale_for_band(
+        "band", day_number=42
+    )
+    assert _google_news_locale_for_band("band-a", day_number=42) != _google_news_locale_for_band(
+        "band-b", day_number=42
+    )
