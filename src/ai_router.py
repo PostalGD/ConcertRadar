@@ -68,8 +68,9 @@ def _extract_json_array(raw_text: str) -> list[dict[str, Any]]:
 class FreeAIRouter:
     """Ejecuta extracción de conciertos probando proveedores gratuitos en cascada."""
 
-    def __init__(self, timeout: int = 25):
+    def __init__(self, timeout: int = 25, quota_manager=None):
         self.timeout = timeout
+        self.quota_manager = quota_manager
 
     @property
     def text_extraction_available(self) -> bool:
@@ -208,6 +209,12 @@ class FreeAIRouter:
         # Both models are documented by Groq. Keep the fallback within the same
         # provider so credentials for other services cannot trigger paid requests.
         for model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b"):
+            # The crawler always injects its persistent quota manager. Count every
+            # attempted request, including HTTP failures, to avoid underestimating use.
+            if self.quota_manager is not None:
+                if not self.quota_manager.can_use("groq"):
+                    return None
+                self.quota_manager.record_usage("groq")
             resp = requests.post(
                 "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},
