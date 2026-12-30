@@ -269,8 +269,9 @@ def test_promoter_rss_extracts_structured_event_without_ai(monkeypatch):
         }],
     }
 
+    state = {}
     events = promoters.check_promoters_and_festivals(
-        config, {}, DummyQuota(), DisabledAI()
+        config, state, DummyQuota(), DisabledAI()
     )
 
     assert len(events) == 1
@@ -283,6 +284,6 @@ def test_promoter_rss_extracts_structured_event_without_ai(monkeypatch):
 
     # A successfully parsed item is not downloaded/processed again next run.
     second_run = promoters.check_promoters_and_festivals(
-        config, {}, DummyQuota(), DisabledAI()
+        config, state, DummyQuota(), DisabledAI()
     )
     assert second_run == []
