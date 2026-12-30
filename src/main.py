@@ -256,7 +256,7 @@ def _run_source(
             })
         # A failed connector must not abort the whole crawl. The caller's
         # next checkpoint persists this error together with completed work.
-        if source_id == "promoters":
+        if source_id == "promoters" and state is not None:
             state["_promoters_scan_incomplete"] = True
         if progress:
             print(f"  !! {label}: error ({elapsed:.1f}s): {type(exc).__name__}; se continuará", flush=True)
