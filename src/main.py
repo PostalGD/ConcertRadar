@@ -233,8 +233,28 @@ def _deliver_pending_notifications(
 
 
 def _source_is_due(quota: QuotaManager, entity_id: str, source: str, interval_hours: int, force: bool) -> bool:
-    """Return whether a source should run, optionally bypassing its cooldown."""
-    return force or quota.is_due_for_check(entity_id, source, interval_hours)
+    """Apply the normal source cadence plus exponential backoff after failed scans."""
+    if force:
+        return True
+    if not quota.is_due_for_check(entity_id, source, interval_hours):
+        return False
+
+    record = (
+        (quota.state.get("source_health") or {})
+        .get(entity_id, {})
+        .get(source, {})
+    )
+    if not isinstance(record, dict) or record.get("status") not in {"error", "partial"}:
+        return True
+    try:
+        failures = max(1, int(record.get("failure_count", 1)))
+        last_attempt = datetime.fromisoformat(str(record["last_attempt_at"]).replace("Z", "+00:00"))
+        if last_attempt.tzinfo is None:
+            last_attempt = last_attempt.replace(tzinfo=timezone.utc)
+    except (KeyError, TypeError, ValueError):
+        return True
+    delay_minutes = min(15 * (2 ** min(failures - 1, 5)), 6 * 60)
+    return datetime.now(timezone.utc) >= last_attempt + timedelta(minutes=delay_minutes)
 
 
 def _run_source(
@@ -244,6 +264,13 @@ def _run_source(
     """Run a connector and persist an honest health record for this attempt."""
     started = time.perf_counter()
     attempted_at = datetime.now(timezone.utc).isoformat()
+    previous_check = None
+    if state is not None and entity_id and source_id:
+        previous_check = (
+            (state.get("last_checked") or {})
+            .get(entity_id, {})
+            .get(source_id)
+        )
     if progress:
         print(f"  -> {label}: consultando...", flush=True)
     try:
@@ -252,8 +279,10 @@ def _run_source(
         elapsed = time.perf_counter() - started
         if state is not None and entity_id and source_id:
             record = state.setdefault("source_health", {}).setdefault(entity_id, {}).setdefault(source_id, {})
+            failures = max(0, int(record.get("failure_count", 0) or 0)) + 1
             record.update({
                 "status": "error", "last_attempt_at": attempted_at,
+                "failure_count": failures,
                 "last_error": f"{type(exc).__name__}: {str(exc)[:240]}",
                 "duration_seconds": round(elapsed, 2),
             })
@@ -268,12 +297,38 @@ def _run_source(
     elapsed = time.perf_counter() - started
     incomplete_key = f"_{source_id}_scan_incomplete" if source_id else None
     partial = bool(state.get(incomplete_key)) if state is not None and incomplete_key else False
+    acknowledgement_required = {
+        "official_site", "rss", "ical", "youtube_rss", "bluesky",
+        "youtube", "ticketmaster", "tavily", "serpapi",
+    }
+    if (
+        not partial
+        and state is not None
+        and entity_id
+        and source_id in acknowledgement_required
+    ):
+        current_check = (
+            (state.get("last_checked") or {})
+            .get(entity_id, {})
+            .get(source_id)
+        )
+        partial = current_check == previous_check
+
     if state is not None and entity_id and source_id:
         record = state.setdefault("source_health", {}).setdefault(entity_id, {}).setdefault(source_id, {})
+        failures = max(0, int(record.get("failure_count", 0) or 0))
+        if partial:
+            failures += 1
+        else:
+            failures = 0
         record.update({
             "status": "partial" if partial else "completed",
             "last_attempt_at": attempted_at,
-            "last_error": "One or more configured endpoints failed; retry pending." if partial else None,
+            "failure_count": failures,
+            "last_error": (
+                "Connector did not acknowledge a complete scan; retry pending."
+                if partial else None
+            ),
             "events_found": len(events), "duration_seconds": round(elapsed, 2),
         })
         if not partial:
