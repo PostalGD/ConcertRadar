@@ -13,7 +13,6 @@ from src.quota_manager import QuotaManager
 from src.sources.promoters import (
     _discover_feed_urls,
     _extract_promoter_jsonld_events,
-    _extract_structured_promoter_event,
     _band_matches_text,
 )
 from src.utils import check_robots_txt, compute_hash, resolve_band_regions, utc_now_iso
@@ -112,7 +111,7 @@ def check_venues(
                 successful = False
 
         for feed_url in dict.fromkeys(endpoints):
-            if site_url and not check_robots_txt(feed_url):
+            if not check_robots_txt(feed_url):
                 continue
             try:
                 feed = parse_feed_url(feed_url)
