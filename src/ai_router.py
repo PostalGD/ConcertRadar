@@ -356,6 +356,8 @@ class FreeAIRouter:
         if not raw_text or not raw_text.strip():
             return [], None
         self._diagnostics["attempts"] += 1
+        # The top-level error should describe this attempt, not a stale earlier page.
+        self._diagnostics["last_error"] = None
         if not self.text_extraction_available:
             self._diagnostics["provider_failures"] += 1
             self._record_provider_error("router", "no eligible text extraction provider is available")
