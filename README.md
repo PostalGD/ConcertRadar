@@ -128,3 +128,10 @@ Los límites internos reducen el riesgo de alcanzar las cuotas de Groq, pero no 
 ### Descubrimiento internacional mediante Google News
 
 Cuando Groq Free está disponible, cada banda consulta una edición regional de Google News en cada ciclo RSS. La edición rota diariamente entre Estados Unidos, Reino Unido, España, Alemania, Francia, Japón y Corea del Sur; la rotación es determinista por banda y día, por lo que cubre los siete mercados en una semana sin multiplicar por siete las peticiones de cada pasada. Se incluyen términos de conciertos en varios idiomas. Las fechas del artículo no se consideran fechas de concierto: la IA debe extraer una fecha explícita del anuncio y el validador rechaza eventos incompletos.
+
+
+### YouTube público sin API key
+
+Radar consulta el feed Atom público de cada canal (endpoint /feeds/videos.xml?channel_id=…) sin YouTube Data API ni unidades de cuota. Si el catálogo solo contiene un handle @usuario, el conector visita la página pública del canal una vez, extrae el channel ID y lo conserva en data/state.json. Las ejecuciones posteriores consultan directamente el feed. YouTube limita el feed a las publicaciones recientes (habitualmente 15); no es un archivo histórico ni garantiza que cada vídeo anuncie conciertos.
+
+El conector solo descarga vídeos cuando Groq u Ollama están disponibles para interpretar el texto. Conserva los hashes sin confirmar si falla la extracción y no adelanta la cadencia si la descarga o el análisis fallan. YouTube puede responder temporalmente con errores 404/500; esos fallos quedan reintentables. Es un endpoint público no documentado como API con SLA.
