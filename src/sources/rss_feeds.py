@@ -53,7 +53,11 @@ def _process_rss_url(
 
         if is_excluded(combined, band.get("exclude_keywords")):
             continue
-        if not has_tour_keywords(combined):
+        has_explicit_event = bool(
+            (entry.get("date_local") or entry.get("event_date") or entry.get("start_date"))
+            and (entry.get("city") or entry.get("event_city"))
+        )
+        if not has_tour_keywords(combined) and not has_explicit_event:
             continue
 
         entry_hash = f"rss:{band['id']}:{compute_hash(link or title)}"
@@ -149,7 +153,11 @@ def _process_rss_url(
             link = clean_google_redirect(entry.get("link", ""))
             title = entry.get("title", "")
             combined = f"{title}. {entry.get('summary', '')}"
-            if has_tour_keywords(combined) and not is_excluded(combined, band.get("exclude_keywords")):
+            has_explicit_event = bool(
+                (entry.get("date_local") or entry.get("event_date") or entry.get("start_date"))
+                and (entry.get("city") or entry.get("event_city"))
+            )
+            if (has_tour_keywords(combined) or has_explicit_event) and not is_excluded(combined, band.get("exclude_keywords")):
                 page_hashes[f"rss:{band['id']}:{compute_hash(link or title)}"] = utc_now_iso()
     return results
 
