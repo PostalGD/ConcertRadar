@@ -219,6 +219,7 @@ def check_promoters_and_festivals(
         return []
 
     collected: list[dict[str, Any]] = []
+    state["_promoters_scan_incomplete"] = False
 
     total_promoters = len(promoters)
     for promoter_index, prom in enumerate(promoters, start=1):
@@ -419,8 +420,11 @@ def check_promoters_and_festivals(
         # generaba hasta una petición por cada pareja promotora/banda (16 x 46),
         # además de invocaciones IA serializadas, sin aportar una fuente independiente.
 
+        if not promoter_successful:
+            state["_promoters_scan_incomplete"] = True
+
         if progress:
-            elapsed = __import__("time").perf_counter() - promoter_started
+            elapsed = time.perf_counter() - promoter_started
             status = "OK" if promoter_successful else "ERROR (se reintentará)"
             print(
                 f"    [Promotora {promoter_index}/{total_promoters}] {prom_name}: "
