@@ -164,3 +164,32 @@ def test_ollama_is_preferred_when_both_free_providers_are_available(monkeypatch)
     assert events == []
     assert provider == "ollama-qwen3-4b"
     assert calls == ["ollama"]
+
+def test_ai_router_tracks_valid_empty_and_event_responses(monkeypatch):
+    from src.ai_router import FreeAIRouter
+
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    monkeypatch.setattr(router, "_call_ollama_text", lambda prompt: "[]")
+
+    events, provider = router.extract_events_from_text("Band", "tour dates")
+    assert events == []
+    assert provider == "ollama-qwen3-4b"
+    diagnostics = router.get_diagnostics()
+    assert diagnostics["attempts"] == 1
+    assert diagnostics["empty_responses"] == 1
+    assert diagnostics["providers"]["ollama-qwen3-4b"] == 1
+
+
+def test_ai_router_tracks_unavailable_provider(monkeypatch):
+    from src.ai_router import FreeAIRouter
+
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: False)
+    monkeypatch.setattr("src.ai_router.GROQ_FREE_TIER_ENABLED", False)
+
+    events, provider = router.extract_events_from_text("Band", "tour dates")
+    assert events == []
+    assert provider is None
+    assert router.get_diagnostics()["provider_failures"] == 1
+
