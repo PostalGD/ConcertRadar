@@ -663,3 +663,81 @@ def test_promoter_structured_event_discards_malformed_country_code():
     assert event is not None
     assert event["country_code"] is None
 
+
+
+def test_promoter_jsonld_extracts_only_events_with_explicit_band_performer():
+    from src.sources.promoters import _extract_promoter_jsonld_events
+
+    html = """
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "MusicEvent",
+      "name": "Summer concert",
+      "startDate": "2027-07-18T20:00:00+02:00",
+      "performer": {"@type": "MusicGroup", "name": "Tracked Band"},
+      "location": {
+        "@type": "Place",
+        "name": "Sala Example",
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "Madrid",
+          "addressCountry": "ES"
+        }
+      },
+      "offers": {"url": "https://tickets.example/show"}
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@type": "MusicEvent",
+      "name": "Another artist",
+      "startDate": "2027-07-19",
+      "performer": {"name": "Unrelated Band"},
+      "location": {"name": "Other venue", "address": {"addressLocality": "Paris", "addressCountry": "FR"}}
+    }
+    </script>
+    """
+
+    events = _extract_promoter_jsonld_events(
+        html,
+        {"id": "tracked", "name": "Tracked Band", "aliases": [], "exclude_keywords": []},
+        {"id": "promoter", "name": "Example Promoter"},
+        "https://promoter.example/events",
+        ["GLOBAL"],
+    )
+
+    assert len(events) == 1
+    assert events[0]["band_id"] == "tracked"
+    assert events[0]["date_local"] == "2027-07-18"
+    assert events[0]["city"] == "Madrid"
+    assert events[0]["country_code"] == "ES"
+    assert events[0]["venue"] == "Sala Example"
+    assert events[0]["ticket_url"] == "https://tickets.example/show"
+    assert events[0]["source_type"] == "promoter_jsonld"
+
+
+def test_promoter_jsonld_accepts_band_alias_and_rejects_out_of_region():
+    from src.sources.promoters import _extract_promoter_jsonld_events
+
+    html = """
+    <script type="application/ld+json">
+    {
+      "@type": "MusicEvent",
+      "name": "Live show",
+      "startDate": "2027-08-02",
+      "performer": {"name": "Former Name"},
+      "location": {"address": {"addressLocality": "Tokyo", "addressCountry": "JP"}}
+    }
+    </script>
+    """
+
+    events = _extract_promoter_jsonld_events(
+        html,
+        {"id": "tracked", "name": "Tracked Band", "aliases": ["Former Name"], "exclude_keywords": []},
+        {"id": "promoter", "name": "Example Promoter"},
+        "https://promoter.example/events",
+        ["EUROPE"],
+    )
+
+    assert events == []
