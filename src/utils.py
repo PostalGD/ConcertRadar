@@ -397,7 +397,7 @@ def _ical_escape(value: object) -> str:
     """Escapa texto según RFC 5545 para propiedades iCalendar TEXT."""
     text = str(value or "")
     text = text.replace("\\", "\\\\")
-    text = text.replace("\r\\n", "\\n").replace("\n", "\\n").replace("\r", "\\n")
+    text = text.replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\n")
     return text.replace(";", "\\;").replace(",", "\\,")
 
 
@@ -416,7 +416,7 @@ def _fold_ical_line(line: str) -> str:
             current += char
             current_bytes += char_bytes
     chunks.append(current)
-    return "\\r\\n".join(chunks)
+    return "\r\n".join(chunks)
 
 
 def export_ics_calendar(events: list[dict], output_path: str | Path) -> None:
@@ -502,7 +502,7 @@ def export_ics_calendar(events: list[dict], output_path: str | Path) -> None:
         lines.extend(event_lines)
 
     lines.append("END:VCALENDAR")
-    content = "\\r\\n".join(_fold_ical_line(line) for line in lines) + "\\r\\n"
+    content = "\r\n".join(_fold_ical_line(line) for line in lines) + "\r\n"
 
     target = Path(output_path)
     target.parent.mkdir(parents=True, exist_ok=True)
