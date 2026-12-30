@@ -180,6 +180,13 @@ def test_fetch_rss_events_supports_multiple_configured_feeds_and_deduplicates(mo
         return []
 
     monkeypatch.setattr(rss_feeds, "_process_rss_url", fake_process)
+    # The downloader now runs concurrently before deterministic processing.
+    # Stub the network boundary as well as the processor to keep this a unit test.
+    monkeypatch.setattr(
+        rss_feeds,
+        "parse_feed_url",
+        lambda url: type("Feed", (), {"entries": []})(),
+    )
 
     class DummyQuota:
         checked = []
