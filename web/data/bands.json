@@ -375,7 +375,7 @@
     {
       "id": "monotypes",
       "name": "monotypes.",
-      "active": false,
+      "active": true,
       "priority": "low",
       "aliases": [],
       "exclude_keywords": [
@@ -417,7 +417,7 @@
         "jambase_artist_id": null,
         "setlistfm_mbid": null
       },
-      "notes": "Banda de Galway; anunció concierto de despedida 'farewell concert' (pausada por defecto)."
+      "notes": "Estado de actividad confirmado por el usuario; no pausar por referencias anteriores a una despedida."
     },
     {
       "id": "parannoul",
@@ -1231,7 +1231,7 @@
     {
       "id": "harenuki",
       "name": "harenuki",
-      "active": false,
+      "active": true,
       "priority": "low",
       "aliases": [
         "ハレヌキ"
@@ -1271,7 +1271,7 @@
         "jambase_artist_id": null,
         "setlistfm_mbid": null
       },
-      "notes": "Proyecto sospechoso de música generada por IA sin directos confirmados (pausado por defecto)."
+      "notes": "Estado de actividad confirmado por el usuario; mantener seguimiento activo."
     },
     {
       "id": "haunt-me",
