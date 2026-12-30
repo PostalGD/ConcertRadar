@@ -30,8 +30,9 @@ def test_groq_request_is_counted_before_http_call(monkeypatch):
 def test_groq_does_not_call_api_after_internal_daily_limit(monkeypatch):
     monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
-    state = {"quotas": {"daily_counts": {"groq": 80}}}
+    state = {}
     quota = QuotaManager(state)
+    state["quotas"]["daily_counts"]["groq"] = 80
     calls = []
     monkeypatch.setattr(
         ai_router_module.requests,
@@ -123,7 +124,7 @@ def test_groq_completion_tokens_and_input_are_bounded(monkeypatch):
     router = FreeAIRouter(quota_manager=quota)
     router._call_groq_text("x" * 10000)
 
-    assert captured["max_completion_tokens"] == 600
+    assert captured["max_completion_tokens"] == 400
     assert len(captured["messages"][1]["content"]) == ai_router_module.GROQ_MAX_INPUT_CHARS
 
 
