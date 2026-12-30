@@ -74,7 +74,7 @@ El workflow está preparado para ejecución programada y manual. Antes de habili
 
 ## Resiliencia de red
 
-Las peticiones HTTP GET de páginas oficiales, promotoras, calendarios iCalendar, Bluesky/YouTube y `robots.txt` pasan por `src/http_client.py`. El cliente usa timeouts explícitos por conector y reintentos acotados para errores de conexión y respuestas transitorias HTTP 429/500/502/503/504. Respeta `Retry-After`, no reintenta operaciones de escritura y no repite lecturas tras errores de cuerpo (`read=0`). Cada petición usa una sesión aislada para evitar estado compartido entre conectores.
+Las peticiones HTTP GET de páginas oficiales, promotoras, calendarios iCalendar, Bluesky/YouTube y `robots.txt` pasan por `src/http_client.py`. El cliente usa timeouts explícitos por conector y reintentos acotados para errores de conexión y respuestas transitorias HTTP 500/502/503/504. No reintenta HTTP 429 ni espera `Retry-After`, para evitar pausas largas; tampoco reintenta operaciones de escritura ni lecturas tras errores de cuerpo (`read=0`). Cada petición usa una sesión aislada para evitar estado compartido entre conectores.
 
 ## Persistencia y publicación recuperable
 
@@ -111,23 +111,23 @@ Los feeds RSS y Atom configurados, los feeds descubiertos en promotoras y los fe
 
 ## IA opcional y control de costes
 
-La extracción semántica de texto utiliza Groq Free cuando su presupuesto interno está disponible y, como respaldo, Ollama local cuando el servidor de localhost responde. `ZERO_COST_MODE = True` sigue bloqueando proveedores con riesgo de facturación, OCR cloud y transcripción. Tener otras claves en `.env` no activa esos servicios.
+La extracción semántica prioriza Ollama local (GPU si está disponible), sin cuota ni coste por petición. Groq Free queda como respaldo cuando Ollama no está disponible o devuelve una respuesta inválida. `ZERO_COST_MODE = True` sigue bloqueando proveedores con riesgo de facturación, OCR cloud y transcripción. Tener otras claves en `.env` no activa esos servicios.
 
-Ollama es opcional: se configura con `OLLAMA_ENABLED=true`, `OLLAMA_BASE_URL=http://127.0.0.1:11434` y `OLLAMA_MODEL=qwen3:4b-instruct`. Radar comprueba `/api/tags` con timeout corto y cachea el resultado durante 30 segundos para no sondear localhost en cada extracción. Las peticiones de inferencia usan `/api/chat`, respuesta JSON, entrada limitada a 6.000 caracteres, salida limitada a 500 tokens y timeout de 90 segundos. No se reserva cuota cloud para Ollama. Si no está instalado, apagado o no responde, Radar continúa con las fuentes deterministas y Groq cuando esté disponible.
+Ollama es opcional: se configura con `OLLAMA_ENABLED=true`, `OLLAMA_BASE_URL=http://127.0.0.1:11434` y `OLLAMA_MODEL=qwen3:4b-instruct`. Radar comprueba `/api/tags` con timeout corto y cachea el resultado durante 30 segundos para no sondear localhost en cada extracción. Las peticiones de inferencia usan `/api/chat`, respuesta JSON, entrada limitada a 6.000 caracteres, salida limitada a 500 tokens y timeout de 45 segundos. Si una petición local falla, se aplica un cooldown de 60 segundos para evitar repetir esperas largas. No se reserva cuota cloud para Ollama. Si no está instalado, apagado o no responde, Radar continúa con las fuentes deterministas y Groq cuando esté disponible.
 
-Groq usa `openai/gpt-oss-120b` sin fallback a un segundo modelo ante errores o 429; si falla, la cadena puede continuar con Ollama local. No actualices al plan Developer ni configures facturación para Radar.
+Groq usa `openai/gpt-oss-120b` como respaldo, sin fallback a un segundo modelo ante errores o 429. No actualices al plan Developer ni configures facturación para Radar.
 
 
 ### Límites internos de Groq Free
 
-La organización Groq consultada para este proyecto muestra para `openai/gpt-oss-120b` y `openai/gpt-oss-20b` 10 solicitudes/minuto, 100 solicitudes/día, 8.000 tokens/minuto y 200.000 tokens/día. Radar reserva un máximo interno de 80 solicitudes diarias para Groq, dejando margen para pruebas y otros proyectos de la organización. Cada intento HTTP se contabiliza, incluidos errores, y la reserva se escribe en `data/state.json` antes de enviar la petición. El ritmo se limita a 4 RPM (15 segundos entre peticiones) para dejar margen al límite de 8.000 TPM; cada entrada se trunca a 2.500 caracteres y la salida se limita a 400 tokens.
+La organización Groq consultada para este proyecto muestra para `openai/gpt-oss-120b` y `openai/gpt-oss-20b` 10 solicitudes/minuto, 100 solicitudes/día, 8.000 tokens/minuto y 200.000 tokens/día. Radar reserva un máximo interno de 80 solicitudes diarias para Groq, dejando margen para pruebas y otros proyectos de la organización. Cada intento HTTP se contabiliza, incluidos errores, y la reserva se escribe en `data/state.json` antes de enviar la petición. El ritmo se limita a 6 RPM (10 segundos entre peticiones) para dejar margen al límite de 8.000 TPM; cada entrada se trunca a 2.500 caracteres y la salida se limita a 400 tokens.
 
 Los límites internos reducen el riesgo de alcanzar las cuotas de Groq, pero no garantizan disponibilidad: la organización comparte sus límites con otros proyectos. La extracción solo se ejecuta cuando existe `GROQ_API_KEY`; sin clave, el crawler sigue usando las fuentes deterministas gratuitas.
 
 
 ### Descubrimiento internacional mediante Google News
 
-Cuando Groq Free está disponible, cada banda consulta una edición regional de Google News en cada ciclo RSS. La edición rota diariamente entre Estados Unidos, Reino Unido, España, Alemania, Francia, Japón y Corea del Sur; la rotación es determinista por banda y día, por lo que cubre los siete mercados en una semana sin multiplicar por siete las peticiones de cada pasada. Se incluyen términos de conciertos en varios idiomas. Las fechas del artículo no se consideran fechas de concierto: la IA debe extraer una fecha explícita del anuncio y el validador rechaza eventos incompletos.
+Cuando Ollama local está disponible, cada banda consulta una edición regional de Google News en cada ciclo RSS. La edición rota diariamente entre Estados Unidos, Reino Unido, España, Alemania, Francia, Japón y Corea del Sur; la rotación es determinista por banda y día, por lo que cubre los siete mercados en una semana sin multiplicar por siete las peticiones de cada pasada. Se incluyen términos de conciertos en varios idiomas. Las fechas del artículo no se consideran fechas de concierto: la IA debe extraer una fecha explícita del anuncio y el validador rechaza eventos incompletos.
 
 
 ### YouTube público sin API key
