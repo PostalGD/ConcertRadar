@@ -11,6 +11,7 @@ Conector de web oficial de la banda (y webs de promotoras):
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 from urllib.parse import urljoin
 from datetime import date
