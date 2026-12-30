@@ -51,7 +51,7 @@ python -m src.main
 
 ## Política de coste
 
-La configuración actual mantiene `ZERO_COST_MODE = True` y bloquea los conectores que podrían consumir cuotas o generar cargos. No añadas ni reactives proveedores de pago sin revisar primero su documentación y sus condiciones.
+La configuración mantiene `ZERO_COST_MODE = True` como bloqueo de proveedores con riesgo de facturación. La única excepción explícita es Groq Free para extracción de texto, protegida por límites internos; no se habilitan proveedores de pago.
 
 La consecuencia es una cobertura limitada: la detección depende principalmente de datos estructurados disponibles en páginas oficiales. La cobertura mundial deseada todavía requiere más fuentes y parsers deterministas.
 
