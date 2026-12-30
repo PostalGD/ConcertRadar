@@ -6,7 +6,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from src.utils import USER_AGENT
+HTTP_USER_AGENT = "RadarConciertosBot/1.0 (personal non-commercial)"
 
 _RETRY_POLICY = Retry(
     total=2,
@@ -24,7 +24,7 @@ _RETRY_POLICY = Retry(
 def build_session() -> requests.Session:
     """Create an isolated session with bounded retries for transient GET failures."""
     session = requests.Session()
-    session.headers.update({"User-Agent": USER_AGENT})
+    session.headers.update({"User-Agent": HTTP_USER_AGENT})
     adapter = HTTPAdapter(max_retries=_RETRY_POLICY, pool_connections=4, pool_maxsize=8)
     session.mount("https://", adapter)
     session.mount("http://", adapter)
