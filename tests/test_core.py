@@ -79,7 +79,7 @@ def test_rss_extracts_explicit_structured_event_without_ai(monkeypatch):
         "event_venue": "Columbiahalle",
         "event_time": "20:30",
     }
-    monkeypatch.setattr(rss_feeds.feedparser, "parse", lambda url: type("Feed", (), {"entries": [entry]})())
+    monkeypatch.setattr(rss_feeds, "parse_feed_url", lambda url: type("Feed", (), {"entries": [entry]})())
 
     class DisabledAI:
         def extract_events_from_text(self, **kwargs):
@@ -114,7 +114,7 @@ def test_rss_does_not_use_article_publication_date_as_event_date(monkeypatch):
         "published": "2027-06-01",
         "city": "Berlin",
     }
-    monkeypatch.setattr(rss_feeds.feedparser, "parse", lambda url: type("Feed", (), {"entries": [entry]})())
+    monkeypatch.setattr(rss_feeds, "parse_feed_url", lambda url: type("Feed", (), {"entries": [entry]})())
 
     class DisabledAI:
         def extract_events_from_text(self, **kwargs):
@@ -145,8 +145,8 @@ def test_rss_accepts_explicit_event_fields_without_tour_keywords(monkeypatch):
         "event_country": "JP",
     }
     monkeypatch.setattr(
-        rss_feeds.feedparser,
-        "parse",
+        rss_feeds,
+        "parse_feed_url",
         lambda url: type("Feed", (), {"entries": [entry]})(),
     )
 
@@ -240,8 +240,8 @@ def test_promoter_rss_extracts_structured_event_without_ai(monkeypatch):
         "event_time": "21:00",
     }
     monkeypatch.setattr(
-        promoters.feedparser,
-        "parse",
+        promoters,
+        "parse_feed_url",
         lambda url: type("Feed", (), {"entries": [entry]})(),
     )
 
@@ -296,7 +296,7 @@ def test_promoter_google_news_fallback_is_skipped_without_text_provider(monkeypa
     from src.sources import promoters
 
     calls = []
-    monkeypatch.setattr(promoters.feedparser, "parse", lambda url: calls.append(url))
+    monkeypatch.setattr(promoters, "parse_feed_url", lambda url: calls.append(url))
 
     class DisabledAI:
         text_extraction_available = False
@@ -388,8 +388,8 @@ def test_promoter_rss_hashes_are_isolated_per_band(monkeypatch):
         "event_country": "ES",
     }
     monkeypatch.setattr(
-        promoters.feedparser,
-        "parse",
+        promoters,
+        "parse_feed_url",
         lambda url: type("Feed", (), {"entries": [entry]})(),
     )
 
@@ -439,8 +439,8 @@ def test_promoter_rss_reprocesses_changed_content_at_same_url(monkeypatch):
         "event_country": "ES",
     }
     monkeypatch.setattr(
-        promoters.feedparser,
-        "parse",
+        promoters,
+        "parse_feed_url",
         lambda url: type("Feed", (), {"entries": [entry]})(),
     )
 
@@ -491,8 +491,8 @@ def test_rss_reprocesses_changed_content_at_same_url(monkeypatch):
         "event_country": "FR",
     }
     monkeypatch.setattr(
-        rss_feeds.feedparser,
-        "parse",
+        rss_feeds,
+        "parse_feed_url",
         lambda url: type("Feed", (), {"entries": [entry]})(),
     )
 
@@ -535,8 +535,8 @@ def test_rss_without_ai_only_marks_individually_parsed_entries(monkeypatch):
         "link": "https://example.test/tour",
     }
     monkeypatch.setattr(
-        rss_feeds.feedparser,
-        "parse",
+        rss_feeds,
+        "parse_feed_url",
         lambda url: type("Feed", (), {"entries": [structured, unstructured]})(),
     )
 
@@ -896,7 +896,7 @@ def test_promoter_site_discovers_and_ingests_advertised_rss_feed(monkeypatch):
         feed_urls.append(url)
         return type("Feed", (), {"entries": [entry]})()
 
-    monkeypatch.setattr(promoters.feedparser, "parse", fake_parse)
+    monkeypatch.setattr(promoters, "parse_feed_url", fake_parse)
 
     class DisabledAI:
         text_extraction_available = False
