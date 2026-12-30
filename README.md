@@ -65,7 +65,7 @@ El workflow está preparado para ejecución programada y manual. Antes de habili
 
 1. Ampliar parsers deterministas para campos de RSS/Atom usados por agendas regionales; el descubrimiento RSS/Atom y el parser iCalendar básico ya están integrados.
 2. Añadir tests de integración con HTTP simulado para cada fuente habilitada.
-3. Mejorar persistencia y reintentos de notificaciones.
+3. Implementada cola de reintentos persistente en `data/state.json`: backoff exponencial (15 min inicial, máximo 24 h); los fallos no marcan eventos como notificados y el estado se limpia al entregar correctamente.
 4. Implementar gestión de artistas desde la PWA con persistencia segura.
 5. Ampliar fuentes regionales para acercarse al objetivo de cobertura mundial.
 6. Verificar por separado el despliegue y la autenticación de la PWA.
