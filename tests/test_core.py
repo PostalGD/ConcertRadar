@@ -741,3 +741,72 @@ def test_promoter_jsonld_accepts_band_alias_and_rejects_out_of_region():
     )
 
     assert events == []
+
+
+def test_promoter_site_uses_jsonld_without_ai_provider(monkeypatch):
+    from src.sources import promoters
+
+    html = """
+    <html><head>
+    <script type="application/ld+json">
+    {
+      "@type": "MusicEvent",
+      "name": "Tracked Band live",
+      "startDate": "2027-10-11T19:30:00+02:00",
+      "performer": {"name": "Tracked Band"},
+      "location": {
+        "name": "Sala Example",
+        "address": {"addressLocality": "Barcelona", "addressCountry": "ES"}
+      }
+    }
+    </script>
+    </head><body><h1>Upcoming concerts</h1></body></html>
+    """
+
+    class Response:
+        status_code = 200
+        text = html
+
+    monkeypatch.setattr(promoters, "check_robots_txt", lambda url: True)
+    monkeypatch.setattr(promoters.requests, "get", lambda *args, **kwargs: Response())
+
+    class DisabledAI:
+        text_extraction_available = False
+
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+    class DummyQuota:
+        def mark_checked(self, entity_id, source):
+            pass
+
+    config = {
+        "defaults": {"watch_regions": ["GLOBAL"]},
+        "promoters_and_festivals": [{
+            "id": "jsonld-promoter",
+            "name": "JSON-LD Promoter",
+            "url": "https://promoter.example/events",
+            "rss_url": None,
+        }],
+        "bands": [{
+            "id": "tracked",
+            "name": "Tracked Band",
+            "aliases": [],
+            "active": True,
+            "exclude_keywords": [],
+            "watch_regions": ["GLOBAL"],
+        }],
+    }
+    state = {}
+
+    events = promoters.check_promoters_and_festivals(
+        config, state, DummyQuota(), DisabledAI()
+    )
+
+    assert len(events) == 1
+    assert events[0]["date_local"] == "2027-10-11"
+    assert events[0]["time_local"] == "19:30"
+    assert events[0]["city"] == "Barcelona"
+    assert events[0]["country_code"] == "ES"
+    assert events[0]["source_type"] == "promoter_jsonld"
+    assert "promoter:jsonld-promoter:https://promoter.example/events" in state["page_hashes"]
