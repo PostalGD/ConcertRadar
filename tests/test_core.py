@@ -538,3 +538,92 @@ def test_rss_without_ai_only_marks_individually_parsed_entries(monkeypatch):
     assert "Band announces concert in Berlin" not in ai.raw_text
     assert len(state["page_hashes"]) == 2
 
+def test_promoter_structured_event_normalizes_and_preserves_explicit_fields():
+    from src.sources.promoters import _extract_structured_promoter_event
+
+    event = _extract_structured_promoter_event(
+        {
+            "event_date": "2027-12-03",
+            "event_city": "  Tokyo  ",
+            "event_country": "jp",
+            "event_venue": "Zepp Shinjuku",
+            "event_time": "19:30",
+            "ticket_url": "https://tickets.example/tokyo",
+        },
+        {"id": "band", "name": "Band"},
+        {"id": "prom", "name": "Promoter", "country": "ES"},
+        "https://promoter.example/item",
+        "Band live in Tokyo",
+        ["GLOBAL"],
+    )
+
+    assert event is not None
+    assert event["date_local"] == "2027-12-03"
+    assert event["city"] == "Tokyo"
+    assert event["country_code"] == "JP"
+    assert event["venue"] == "Zepp Shinjuku"
+    assert event["time_local"] == "19:30"
+    assert event["ticket_url"] == "https://tickets.example/tokyo"
+    assert event["source_type"] == "promoter_rss"
+
+
+def test_promoter_structured_event_rejects_invalid_date():
+    from src.sources.promoters import _extract_structured_promoter_event
+
+    event = _extract_structured_promoter_event(
+        {"event_date": "2027-02-30", "event_city": "Madrid"},
+        {"id": "band", "name": "Band"},
+        {"id": "prom", "name": "Promoter"},
+        "https://promoter.example/item",
+        "Band concert",
+        ["GLOBAL"],
+    )
+
+    assert event is None
+
+
+def test_promoter_structured_event_rejects_blank_city():
+    from src.sources.promoters import _extract_structured_promoter_event
+
+    event = _extract_structured_promoter_event(
+        {"event_date": "2027-12-03", "event_city": "   "},
+        {"id": "band", "name": "Band"},
+        {"id": "prom", "name": "Promoter"},
+        "https://promoter.example/item",
+        "Band concert",
+        ["GLOBAL"],
+    )
+
+    assert event is None
+
+
+def test_promoter_structured_event_rejects_out_of_region_country():
+    from src.sources.promoters import _extract_structured_promoter_event
+
+    event = _extract_structured_promoter_event(
+        {"event_date": "2027-12-03", "event_city": "Tokyo", "event_country": "JP"},
+        {"id": "band", "name": "Band"},
+        {"id": "prom", "name": "Promoter", "country": "ES"},
+        "https://promoter.example/item",
+        "Band concert",
+        ["EUROPE"],
+    )
+
+    assert event is None
+
+
+def test_promoter_structured_event_discards_malformed_country_code():
+    from src.sources.promoters import _extract_structured_promoter_event
+
+    event = _extract_structured_promoter_event(
+        {"event_date": "2027-12-03", "event_city": "Madrid", "event_country": "ESP"},
+        {"id": "band", "name": "Band"},
+        {"id": "prom", "name": "Promoter"},
+        "https://promoter.example/item",
+        "Band concert",
+        ["GLOBAL"],
+    )
+
+    assert event is not None
+    assert event["country_code"] is None
+
