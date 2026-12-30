@@ -23,7 +23,7 @@ from src.ai_router import FreeAIRouter
 from src.quota_manager import QuotaManager
 from src.utils import (
     USER_AGENT,
-    check_robots_txt,
+    check_robots_txt_status,
     compute_hash,
     has_tour_keywords,
     is_excluded,
@@ -321,9 +321,12 @@ def check_official_site(
     blocked_urls: list[str] = []
 
     def _fetch_page(url: str):
-        if not check_robots_txt(url):
+        robots_status = check_robots_txt_status(url)
+        if robots_status == "blocked":
             blocked_urls.append(url)
             return url, None, True
+        if robots_status == "unavailable":
+            return url, None, False
         try:
             response = request_get(url, headers={"User-Agent": USER_AGENT}, timeout=12)
             if response.status_code != 200:
