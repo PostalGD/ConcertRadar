@@ -161,8 +161,10 @@ def test_groq_exhausted_quota_disables_text_extraction_and_skips_wait(monkeypatc
     quota = QuotaManager(state)
     state["quotas"]["daily_counts"]["groq"] = 80
     router = FreeAIRouter(quota_manager=quota)
+    import time
     sleeps = []
-    monkeypatch.setattr(ai_router_module.time, "sleep", lambda seconds: sleeps.append(seconds), raising=False)
+    monkeypatch.setattr(time, "sleep", lambda seconds: sleeps.append(seconds))
+    router._last_groq_request_at = time.monotonic()
     monkeypatch.setattr(
         ai_router_module.requests,
         "post",
