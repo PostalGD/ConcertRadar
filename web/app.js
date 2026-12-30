@@ -771,9 +771,10 @@ function renderSourceHealth() {
   }
   return `<div class="source-health-list">${rows.slice(0, 20).map((row) => {
     const failed = row.status === "error";
-    const label = failed ? "Error" : "Consulta completada";
-    const detail = failed
-      ? (row.last_error || "Error sin detalle")
+    const partial = row.status === "partial";
+    const label = failed ? "Error" : partial ? "Parcial" : "Consulta completada";
+    const detail = (failed || partial)
+      ? (row.last_error || "Consulta pendiente de reintento")
       : `${Number(row.events_found || 0)} eventos coincidentes`;
     const when = row.last_attempt_at ? new Date(row.last_attempt_at).toLocaleString("es-ES") : "Sin fecha";
     return `
