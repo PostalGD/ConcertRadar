@@ -16,6 +16,7 @@ let statusInfo = { last_run_at: null, quotas: { daily: {}, monthly: {} }, tour_h
 let selectedGenre = "ALL";
 let selectedCountry = "ALL";
 let quickEventFilter = "all";
+let commandCopyTimer = null;
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
@@ -245,6 +246,41 @@ document.getElementById("clear-band-filters").addEventListener("click", () => {
   document.getElementById(id).addEventListener("input", renderHistory);
 });
 
+// Generador de comandos de gestión. La PWA es estática: los cambios persistentes
+// se aplican mediante el bot autenticado, nunca escribiendo desde el navegador.
+function updateBandCommandPreview() {
+  const action = document.getElementById("band-command-action").value;
+  const name = document.getElementById("band-command-name").value.trim();
+  const priority = document.getElementById("band-command-priority").value;
+  const priorityWrap = document.getElementById("band-priority-wrap");
+  priorityWrap.classList.toggle("hidden", action !== "priority");
+  const commandName = name || "Nombre de la banda";
+  const suffix = action === "priority" ? ` ${priority}` : "";
+  const command = `/${action} ${commandName}${suffix}`;
+  document.getElementById("band-command-preview").textContent = command;
+  return { command, ready: Boolean(name) };
+}
+
+["band-command-action", "band-command-name", "band-command-priority"].forEach((id) => {
+  document.getElementById(id).addEventListener("input", updateBandCommandPreview);
+  document.getElementById(id).addEventListener("change", updateBandCommandPreview);
+});
+document.getElementById("copy-band-command").addEventListener("click", async () => {
+  const { command, ready } = updateBandCommandPreview();
+  const feedback = document.getElementById("band-command-feedback");
+  if (!ready) {
+    feedback.textContent = "Escribe primero el nombre de la banda.";
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(command);
+    feedback.textContent = "Comando copiado. Envíalo al bot de Telegram de Radar.";
+  } catch (_) {
+    feedback.textContent = "No se pudo acceder al portapapeles. Selecciona y copia el comando manualmente.";
+  }
+});
+updateBandCommandPreview();
+
 // Modal de banda
 document.getElementById("modal-backdrop").addEventListener("click", closeBandModal);
 document.getElementById("modal-close").addEventListener("click", closeBandModal);
@@ -407,7 +443,7 @@ function renderEvents() {
   const q = document.getElementById("search-input").value.trim().toLowerCase();
   const region = document.getElementById("region-filter").value;
   const status = document.getElementById("status-filter").value;
-  const sortMode = (document.getElementById("sort-filter") && document.getElementById("sort-filter").value) || "proximity";
+  const sortMode = (document.getElementById("sort-filter") && document.getElementById("sort-filter").value) || "date";
   const today = new Date(todayIso() + "T00:00:00");
 
   const filtered = getUpcomingEvents().filter((ev) => {
