@@ -211,6 +211,7 @@ def fetch_tavily_events(
 
     query = f'"{band["name"]}" (tour OR concert OR live OR festival OR tickets OR 公演) dates'
     try:
+        quota.record_usage("tavily")
         resp = requests.post(
             "https://api.tavily.com/search",
             headers={"Authorization": f"Bearer {api_key}"},
@@ -221,7 +222,6 @@ def fetch_tavily_events(
             },
             timeout=15,
         )
-        quota.record_usage("tavily")
         if resp.status_code != 200:
             return []
         results = resp.json().get("results") or []
@@ -287,12 +287,12 @@ def fetch_serpapi_events(
 
     query = f'"{band["name"]}" (tour OR concert OR live OR festival OR tickets OR 公演) dates'
     try:
+        quota.record_usage("serpapi")
         resp = requests.get(
             "https://serpapi.com/search.json",
             params={"q": query, "api_key": api_key, "num": 5, "engine": "google"},
             timeout=15,
         )
-        quota.record_usage("serpapi")
         if resp.status_code != 200:
             return []
         results = resp.json().get("organic_results") or []
