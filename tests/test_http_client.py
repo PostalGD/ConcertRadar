@@ -9,9 +9,10 @@ def test_http_session_retries_transient_get_statuses():
         assert retry.connect == 2
         assert retry.read == 0
         assert retry.status == 2
-        assert set(retry.status_forcelist) == {429, 500, 502, 503, 504}
+        assert set(retry.status_forcelist) == {500, 502, 503, 504}
         assert retry.allowed_methods == frozenset({"GET"})
-        assert retry.respect_retry_after_header is True
+        assert retry.respect_retry_after_header is False
+        assert retry.backoff_max == 2
     finally:
         session.close()
 
