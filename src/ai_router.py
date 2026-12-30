@@ -23,9 +23,9 @@ import requests
 ZERO_COST_MODE = True  # Blocks every provider except the explicitly enabled Groq Free tier.
 GROQ_FREE_TIER_ENABLED = True
 GROQ_MODEL = "openai/gpt-oss-120b"
-GROQ_MIN_REQUEST_INTERVAL_SECONDS = 7.5
-GROQ_MAX_INPUT_CHARS = 4000
-GROQ_MAX_COMPLETION_TOKENS = 600
+GROQ_MIN_REQUEST_INTERVAL_SECONDS = 15.0  # 4 RPM to leave headroom under the 8K TPM ceiling.
+GROQ_MAX_INPUT_CHARS = 2500
+GROQ_MAX_COMPLETION_TOKENS = 400
 
 SYSTEM_PROMPT = (
     "Eres un extractor de fechas de conciertos. Analiza el texto o imagen y devuelve "
