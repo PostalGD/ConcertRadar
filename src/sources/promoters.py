@@ -226,6 +226,9 @@ def check_promoters_and_festivals(
         rss_url = prom.get("rss_url")
         site_url = prom.get("url")
 
+        # A failed configured endpoint must remain due on the next scheduled run.
+        promoter_successful = True
+
         # 1. Si tiene RSS propio o si no tiene URL, usar Google News RSS cruzando promotora + banda
         if rss_url:
             try:
@@ -291,7 +294,7 @@ def check_promoters_and_festivals(
                             if structured_added or provider is not None:
                                 page_hashes[entry_hash] = utc_now_iso()
             except Exception:
-                pass
+                promoter_successful = False
 
         # 2. Si tiene web oficial configurada, revisar respetando robots.txt + hash
         if site_url and check_robots_txt(site_url):
@@ -332,6 +335,7 @@ def check_promoters_and_festivals(
                                         collected.append(structured_event)
                                         page_hashes[entry_hash] = utc_now_iso()
                         except Exception:
+                            promoter_successful = False
                             continue
 
                     structured_found = False
@@ -398,7 +402,7 @@ def check_promoters_and_festivals(
                         if not extraction_unavailable:
                             state.setdefault("page_hashes", {})[hash_key] = new_hash
             except Exception:
-                pass
+                promoter_successful = False
 
         # 3. Si no tiene URL ni RSS propio, vigilar vía Google News RSS cruzando promotora + banda
         # Google News RSS only provides article metadata, not reliable concert
@@ -452,8 +456,10 @@ def check_promoters_and_festivals(
                                     "notified": False,
                                 })
                 except Exception:
+                    promoter_successful = False
                     continue
 
-        quota.mark_checked(f"promoter:{prom_id}", "promoter_check")
+        if promoter_successful:
+            quota.mark_checked(f"promoter:{prom_id}", "promoter_check")
 
     return collected
