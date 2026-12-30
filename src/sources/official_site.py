@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import urljoin
 from datetime import date
 
-import requests
+from src.http_client import request_get
 from bs4 import BeautifulSoup
 
 from src.ai_router import FreeAIRouter
@@ -210,7 +210,7 @@ def _extract_poster_events(
             continue
         img_url = urljoin(page_url, src)
         try:
-            r = requests.get(img_url, headers={"User-Agent": USER_AGENT}, timeout=12)
+            r = request_get(img_url, headers={"User-Agent": USER_AGENT}, timeout=12)
             if r.status_code != 200 or len(r.content) > 3_000_000:
                 continue
             ctype = r.headers.get("Content-Type", "image/jpeg").split(";")[0].strip()
@@ -276,7 +276,7 @@ def check_official_site(
         if not check_robots_txt(url):
             continue
         try:
-            resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=12)
+            resp = request_get(url, headers={"User-Agent": USER_AGENT}, timeout=12)
             if resp.status_code != 200:
                 continue
         except Exception:
