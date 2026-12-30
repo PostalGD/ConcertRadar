@@ -141,6 +141,9 @@ def test_text_extraction_is_available_only_with_explicit_groq_free_key(monkeypat
 
 
 def test_text_extraction_uses_groq_even_while_paid_provider_hard_stop_remains(monkeypatch):
+    # This test verifies the Groq fallback in isolation; do not let a locally
+    # installed/reachable Ollama instance win the router priority cascade.
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", False)
     monkeypatch.setattr(ai_router_module, "ZERO_COST_MODE", True)
     monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
