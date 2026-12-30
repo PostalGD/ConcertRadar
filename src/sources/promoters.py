@@ -305,6 +305,14 @@ def check_promoters_and_festivals(
                                 for band in bands:
                                     if not _band_matches_text(band, combined):
                                         continue
+                                    page_hashes = state.setdefault("page_hashes", {})
+                                    content_hash = compute_hash("\\n".join((
+                                        str(link), str(title), str(summary),
+                                        str(entry.get("event_date") or entry.get("date_local") or ""),
+                                    )))
+                                    entry_hash = f"promoter-discovered-rss:{prom_id}:{band['id']}:{content_hash}"
+                                    if entry_hash in page_hashes:
+                                        continue
                                     watch_regions = resolve_band_regions(band, defaults)
                                     structured_event = _extract_structured_promoter_event(
                                         entry, band, prom, link, combined, watch_regions
@@ -312,6 +320,7 @@ def check_promoters_and_festivals(
                                     if structured_event is not None:
                                         structured_event["source_type"] = "promoter_discovered_rss"
                                         collected.append(structured_event)
+                                        page_hashes[entry_hash] = utc_now_iso()
                         except Exception:
                             continue
 
