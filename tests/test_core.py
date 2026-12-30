@@ -831,3 +831,30 @@ def test_runtime_and_pwa_share_the_same_promoter_sources():
 
     assert runtime_sources == pwa_sources
     assert len(runtime_sources) >= 16
+
+
+def test_promoter_discovers_only_explicit_rss_and_atom_alternate_links():
+    from src.sources.promoters import _discover_feed_urls
+
+    html = """
+    <html><head>
+      <link rel="alternate" type="application/rss+xml; charset=utf-8" href="/news/feed.xml">
+      <link rel="alternate" type="application/atom+xml" href="https://feeds.example/events.atom">
+      <link rel="alternate" type="text/html" href="/not-a-feed">
+      <link rel="stylesheet" type="application/rss+xml" href="/not-alternate.xml">
+      <link rel="alternate" type="application/rss+xml" href="javascript:alert(1)">
+      <link rel="alternate" type="application/rss+xml" href="/news/feed.xml">
+    </head></html>
+    """
+
+    assert _discover_feed_urls(html, "https://promoter.example/events") == [
+        "https://promoter.example/news/feed.xml",
+        "https://feeds.example/events.atom",
+    ]
+
+
+def test_promoter_feed_discovery_rejects_non_http_urls():
+    from src.sources.promoters import _discover_feed_urls
+
+    html = '<link rel="alternate" type="application/rss+xml" href="//">'
+    assert _discover_feed_urls(html, "https://promoter.example") == []
