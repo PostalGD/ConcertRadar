@@ -147,6 +147,9 @@ TOUR_KEYWORDS = (
     "tour", "tickets", "concierto", "conciertos", "concert", "concerts",
     "show", "shows", "gira", "entradas", "fecha", "fechas", "live",
     "europe", "europa", "madrid", "barcelona", "2026", "2027", "2028",
+    # Regional-language terms used in international concert announcements.
+    "konzert", "konzerte", "tournée", "concerts", "ライブ", "公演", "コンサート",
+    "투어", "공연", "콘서트",
 )
 
 USER_AGENT = "RadarConciertosBot/1.0 (personal non-commercial)"
