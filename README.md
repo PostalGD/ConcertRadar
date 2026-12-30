@@ -149,3 +149,8 @@ El catálogo admite una lista opcional `venues` en `config/bands.json`. Cada sal
 
 
 El rastreo global de promotoras solo avanza su cadencia cuando todos los endpoints configurados se han podido consultar. Si falla una descarga RSS o una web, el orquestador conserva la revisión como pendiente para reintentarlo en la siguiente ejecución; una respuesta válida sin eventos sí cuenta como consulta completada.
+
+
+### Checkpoints durante el rastreo
+
+El crawler publica un snapshot recuperable al terminar cada banda. Cada checkpoint valida y fusiona los eventos obtenidos hasta ese momento, persiste el estado de fuentes y cuotas y actualiza la PWA mediante el journal de publicación. Si una petición posterior se bloquea o el proceso se interrumpe, los resultados y el estado de las bandas ya completadas permanecen guardados. Las notificaciones siguen reservadas al cierre normal de la ejecución; los checkpoints no envían alertas.
