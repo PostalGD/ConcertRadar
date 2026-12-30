@@ -10,9 +10,7 @@ from __future__ import annotations
 import json
 import time
 from typing import Any
-from urllib.parse import quote_plus, urljoin, urlparse
-
-import feedparser
+from urllib.parse import urljoin, urlparse
 from src.http_client import request_get
 from bs4 import BeautifulSoup
 
@@ -416,63 +414,10 @@ def check_promoters_and_festivals(
             except Exception:
                 promoter_successful = False
 
-        # 3. Si no tiene URL ni RSS propio, vigilar vía Google News RSS cruzando promotora + banda
-        # Google News RSS only provides article metadata, not reliable concert
-        # date/city fields. Without an enabled text extractor this fallback cannot
-        # produce events, so avoid one network request per promoter/band pair.
-        if not rss_url and not site_url and ai_router.text_extraction_available:
-            for band in bands:
-                query = f'"{prom_name}" "{band["name"]}"'
-                gn_url = f"https://news.google.com/rss/search?q={quote_plus(query)}&hl=es&gl=ES&ceid=ES:es"
-                try:
-                    feed = parse_feed_url(gn_url)
-                    for entry in (feed.entries or [])[:5]:
-                        title = entry.get("title", "")
-                        summary = entry.get("summary", "")
-                        link = entry.get("link", gn_url)
-                        combined = f"{title}\n{summary}"
-                        if _band_matches_text(band, combined) and has_tour_keywords(combined):
-                            watch_regions = resolve_band_regions(band, defaults)
-                            ai_events, _ = ai_router.extract_events_from_text(
-                                band_name=band["name"],
-                                raw_text=f"{prom_name}: {combined}",
-                                exclude_keywords=band.get("exclude_keywords"),
-                            )
-                            for item in ai_events:
-                                if not item.get("date_local") or not item.get("city"):
-                                    continue
-                                cc = item.get("country_code") or prom.get("country")
-                                if not region_matches(cc, watch_regions):
-                                    continue
-                                collected.append({
-                                    "event_key": make_event_key(band["id"], item["date_local"], item["city"]),
-                                    "band_id": band["id"],
-                                    "band_name": band["name"],
-                                    "date_local": item["date_local"],
-                                    "time_local": item.get("time_local"),
-                                    "timezone": item.get("timezone"),
-                                    "venue": item.get("venue"),
-                                    "venue_address": item.get("venue_address"),
-                                    "city": item["city"],
-                                    "country_code": cc,
-                                    "status": item.get("status", "announced"),
-                                    "price_min": item.get("price_min"),
-                                    "price_max": item.get("price_max"),
-                                    "currency": item.get("currency"),
-                                    "ticket_url": item.get("ticket_url") or link,
-                                    "source_type": "promoter_news",
-                                    "source_url": link,
-                                    "confidence": float(item.get("confidence", 0.8)),
-                                    "raw_evidence": f"[{prom_name}] {str(item.get('raw_evidence', title))[:130]}",
-                                    "first_seen_at": utc_now_iso(),
-                                    "notified": False,
-                                })
-                except Exception:
-                    promoter_successful = False
-                    continue
-
-        if promoter_successful:
-            quota.mark_checked(f"promoter:{prom_id}", "promoter_check")
+        # Google News por promotora se omite deliberadamente: la fuente RSS global
+        # ya busca cada banda en ediciones internacionales. Este fallback antiguo
+        # generaba hasta una petición por cada pareja promotora/banda (16 x 46),
+        # además de invocaciones IA serializadas, sin aportar una fuente independiente.
 
         if progress:
             elapsed = __import__("time").perf_counter() - promoter_started
