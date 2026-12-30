@@ -1,5 +1,6 @@
 {
   "schema_version": "1.0",
+  "venues": [],
   "defaults": {
     "watch_regions": [
       "GLOBAL"
@@ -18,7 +19,7 @@
       "name": "Route Resurrection",
       "country": "ES",
       "type": "promoter",
-      "url": null,
+      "url": "https://www.resurrectionfest.es/route/",
       "rss_url": null
     },
     {
@@ -34,7 +35,7 @@
       "name": "Live Nation España",
       "country": "ES",
       "type": "promoter",
-      "url": null,
+      "url": "https://www.livenation.es/",
       "rss_url": null
     },
     {
@@ -42,7 +43,7 @@
       "name": "MondoSonoro Agenda",
       "country": "ES",
       "type": "agenda",
-      "url": null,
+      "url": "https://www.mondosonoro.com/agenda-conciertos-festivales/",
       "rss_url": null
     },
     {
@@ -58,7 +59,7 @@
       "name": "PRK DreamHaus",
       "country": "DE",
       "type": "promoter",
-      "url": null,
+      "url": "https://www.prk-dreamhaus.com/",
       "rss_url": null
     },
     {
@@ -74,7 +75,7 @@
       "name": "act Entertainment",
       "country": "CH",
       "type": "promoter",
-      "url": null,
+      "url": "https://www.actnews.ch/",
       "rss_url": null
     },
     {
@@ -82,7 +83,7 @@
       "name": "Gadget Entertainment Group",
       "country": "CH",
       "type": "promoter",
-      "url": null,
+      "url": "https://gadget.ch/",
       "rss_url": null
     },
     {
@@ -90,7 +91,7 @@
       "name": "Arcadia Live",
       "country": "AT",
       "type": "promoter",
-      "url": null,
+      "url": "https://arcadia-live.com/",
       "rss_url": null
     },
     {
@@ -98,7 +99,7 @@
       "name": "Garorock",
       "country": "FR",
       "type": "festival",
-      "url": null,
+      "url": "https://www.garorock.com/",
       "rss_url": null
     },
     {
@@ -130,7 +131,7 @@
       "name": "Fuji Rock Festival",
       "country": "JP",
       "type": "festival",
-      "url": null,
+      "url": "https://en.fujirockfestival.com/",
       "rss_url": null
     },
     {
@@ -182,7 +183,7 @@
         "google_news_query": "\"Bring Me The Horizon\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "074e3847-f67f-49f9-81f1-8c8cea147e8e",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -375,7 +376,7 @@
     {
       "id": "monotypes",
       "name": "monotypes.",
-      "active": true,
+      "active": false,
       "priority": "low",
       "aliases": [],
       "exclude_keywords": [
@@ -417,7 +418,7 @@
         "jambase_artist_id": null,
         "setlistfm_mbid": null
       },
-      "notes": "Estado de actividad confirmado por el usuario; no pausar por referencias anteriores a una despedida."
+      "notes": "Banda de Galway; anunció concierto de despedida 'farewell concert' (pausada por defecto)."
     },
     {
       "id": "parannoul",
@@ -638,7 +639,7 @@
         "google_news_query": "\"Basement\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "28cbf94d-0700-4095-a188-37e373b069a7",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -732,7 +733,7 @@
         "google_news_query": "\"J. Cole\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "875203e1-8e58-4b86-8dcb-7190faf411c5",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -908,7 +909,7 @@
         "google_news_query": "\"Childish Gambino\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "7fb57fba-a6ef-44c2-abab-2fa3bdee607e",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -1043,7 +1044,7 @@
         "google_news_query": "\"Denzel Curry\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "5f95440d-7737-4a36-9bcf-c05337f7129b",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -1221,7 +1222,7 @@
         "google_news_query": "\"Get Scared\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "24a60384-83b0-4cfb-abba-d97075e83e52",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -1231,7 +1232,7 @@
     {
       "id": "harenuki",
       "name": "harenuki",
-      "active": true,
+      "active": false,
       "priority": "low",
       "aliases": [
         "ハレヌキ"
@@ -1271,7 +1272,7 @@
         "jambase_artist_id": null,
         "setlistfm_mbid": null
       },
-      "notes": "Estado de actividad confirmado por el usuario; mantener seguimiento activo."
+      "notes": "Proyecto sospechoso de música generada por IA sin directos confirmados (pausado por defecto)."
     },
     {
       "id": "haunt-me",
@@ -1352,7 +1353,7 @@
         "google_news_query": "\"Holywatr\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "9fbafa3a-8096-47e0-96e5-71d3d92c4363",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -1701,12 +1702,9 @@
       ],
       "check_interval_hours": null,
       "sources": {
-        "official_url": null,
+        "official_url": "https://www.motfd.com/",
         "tour_path_hints": [
-          "/tour",
-          "/shows",
-          "/events",
-          "/live"
+          "/iwaouthetour"
         ],
         "youtube_handle": "@massofthefermentingdregs",
         "youtube_channel_id": null,
@@ -1804,7 +1802,7 @@
         "google_news_query": "\"Plastic Tree\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "4bd477e1-0144-4e2f-910a-829aa539b6b8",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -1893,7 +1891,7 @@
         "google_news_query": "\"Robin Callaway\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "4c866007-ab48-42d0-9be0-6ceb775c1011",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -2114,7 +2112,7 @@
         "google_news_query": "\"The Haze\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "617b1f00-d131-49a8-8599-fe9b98c7f2af",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -2281,7 +2279,7 @@
       ],
       "check_interval_hours": null,
       "sources": {
-        "official_url": null,
+        "official_url": "https://www.westsideboogie.com/",
         "tour_path_hints": [
           "/tour",
           "/shows",
@@ -2295,7 +2293,7 @@
         "google_news_query": "\"Westside Boogie\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "eaafcf1b-730b-45e0-9e5a-4892702d4c5c",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
