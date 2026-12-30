@@ -16,7 +16,7 @@ from src.sources.promoters import (
     _band_matches_text,
 )
 from src.utils import (
-    check_robots_txt,
+    check_robots_txt_status,
     compute_hash,
     make_event_key,
     region_matches,
@@ -99,9 +99,12 @@ def check_venues(
             endpoints.append(venue_cfg["rss_url"])
 
         site_url = venue_cfg.get("url")
-        if site_url and not check_robots_txt(site_url):
+        site_robots_status = check_robots_txt_status(site_url) if site_url else None
+        if site_robots_status == "blocked":
             blocked_urls.append(site_url)
-        if site_url and site_url not in blocked_urls:
+        elif site_robots_status == "unavailable":
+            successful = False
+        if site_url and site_robots_status == "allowed":
             try:
                 response = request_get(site_url, timeout=15)
                 if response.status_code != 200:
@@ -127,8 +130,12 @@ def check_venues(
                 successful = False
 
         for feed_url in dict.fromkeys(endpoints):
-            if not check_robots_txt(feed_url):
+            feed_robots_status = check_robots_txt_status(feed_url)
+            if feed_robots_status == "blocked":
                 blocked_urls.append(feed_url)
+                continue
+            if feed_robots_status == "unavailable":
+                successful = False
                 continue
             try:
                 feed = parse_feed_url(feed_url)
