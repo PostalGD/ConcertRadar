@@ -1137,3 +1137,41 @@ def test_run_source_marks_global_promoter_scan_incomplete_on_error():
 
     assert _run_source("Promoters", fail, False, state, "global", "promoters") == []
     assert state["_promoters_scan_incomplete"] is True
+
+def test_runtime_snapshot_publishes_source_health_to_state_and_pwa(monkeypatch):
+    import json
+    from src import main
+
+    captured = {}
+
+    def fake_commit(files, journal_path):
+        captured.update(files)
+
+    monkeypatch.setattr(main, "commit_file_batch", fake_commit)
+    state = {
+        "source_health": {
+            "band": {
+                "rss": {
+                    "status": "error",
+                    "last_error": "TimeoutError: feed timed out",
+                }
+            }
+        }
+    }
+    events_data = {"events": []}
+
+    main._save_runtime_snapshot(
+        {"defaults": {}, "bands": []},
+        False,
+        state,
+        events_data,
+        type("Quota", (), {"get_summary": lambda self: {}})(),
+    )
+
+    persisted_state = json.loads(captured[main.STATE_PATH].decode("utf-8"))
+    published_status = json.loads(
+        captured[main.WEB_DATA_DIR / "status.json"].decode("utf-8")
+    )
+    assert persisted_state["source_health"] == state["source_health"]
+    assert published_status["source_health"] == state["source_health"]
+
