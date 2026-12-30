@@ -102,3 +102,8 @@ Antes de fusionar resultados nuevos con el histórico, `src/event_validation.py`
 - Devuelve contadores por motivo de rechazo en el resumen de cada ejecución.
 
 Esta capa comprueba consistencia estructural; no demuestra que un concierto exista ni corrige contradicciones semánticas entre fuentes. Los eventos históricos ya guardados no se eliminan ni se reescriben por esta validación.
+
+
+### Descarga RSS/Atom resiliente
+
+Los feeds RSS y Atom configurados, los feeds descubiertos en promotoras y los feeds de promotoras ahora se descargan mediante `src.http_client.parse_feed_url`. Esto aplica el mismo timeout y la misma política acotada de reintentos HTTP que el resto de conectores, y solo entrega los bytes descargados al parser. Los errores HTTP se propagan al conector para que no se registren como una descarga correcta ni se pierda la oportunidad de reintento.
