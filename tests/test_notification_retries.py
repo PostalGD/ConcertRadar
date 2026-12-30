@@ -78,3 +78,18 @@ def test_clearing_last_retry_removes_empty_state_container():
     _clear_notification_retry(state, "event-1")
 
     assert "notification_retries" not in state
+
+
+
+def test_notification_retry_recovers_from_corrupt_attempt_counter():
+    state = {
+        "notification_retries": {
+            "event-1": {"attempts": "corrupt", "next_attempt_at": "not-a-date"}
+        }
+    }
+    now = datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc)
+
+    retry = _record_notification_failure(state, "event-1", now)
+
+    assert retry["attempts"] == 1
+    assert retry["next_attempt_at"] == "2026-12-30T12:15:00+00:00"
