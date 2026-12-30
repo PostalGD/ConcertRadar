@@ -985,3 +985,55 @@ def test_tour_keyword_detection_supports_non_english_announcements():
     assert has_tour_keywords("東京公演の日程が発表されました")
     assert has_tour_keywords("월드 투어 일정 공개")
     assert has_tour_keywords("Annonce de tournée européenne")
+
+
+
+def test_rss_downloads_configured_feeds_concurrently(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Lock
+    from src.sources import rss_feeds
+
+    barrier = Barrier(2, timeout=2)
+    lock = Lock()
+    completed = []
+
+    def fake_parse(url):
+        barrier.wait()
+        with lock:
+            completed.append(url)
+        return type("Feed", (), {"entries": []})()
+
+    monkeypatch.setattr(rss_feeds, "parse_feed_url", fake_parse)
+
+    class DisabledAI:
+        text_extraction_available = False
+
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+    class DummyQuota:
+        def __init__(self):
+            self.checked = []
+
+        def mark_checked(self, entity_id, source):
+            self.checked.append((entity_id, source))
+
+    band = {
+        "id": "band",
+        "name": "Band",
+        "sources": {
+            "rss_feeds": [
+                "https://one.example/feed.xml",
+                "https://two.example/feed.xml",
+            ]
+        },
+    }
+    quota = DummyQuota()
+    events = rss_feeds.fetch_rss_events(band, ["GLOBAL"], {}, quota, DisabledAI())
+
+    assert events == []
+    assert set(completed) == {
+        "https://one.example/feed.xml",
+        "https://two.example/feed.xml",
+    }
+    assert quota.checked == [("band", "rss")]
