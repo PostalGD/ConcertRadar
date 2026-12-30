@@ -39,6 +39,12 @@ def test_configured_rss_feed_still_runs_without_text_provider(monkeypatch):
         "_process_rss_url",
         lambda url, band, regions, state, ai, feed=None: calls.append(url) or [],
     )
+    # Stub concurrent HTTP download; this test targets configured-feed routing.
+    monkeypatch.setattr(
+        rss_feeds,
+        "parse_feed_url",
+        lambda url: type("Feed", (), {"entries": []})(),
+    )
 
     class DisabledAI:
         text_extraction_available = False
