@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -109,7 +110,19 @@ def _source_is_due(quota: QuotaManager, entity_id: str, source: str, interval_ho
     return force or quota.is_due_for_check(entity_id, source, interval_hours)
 
 
-def run_radar(force: bool = False, notify: bool = True) -> dict:
+def _run_source(label: str, operation, progress: bool) -> list[dict]:
+    """Run one connector and report elapsed time without hiding connector errors."""
+    started = time.perf_counter()
+    if progress:
+        print(f"  -> {label}: consultando...", flush=True)
+    events = operation()
+    elapsed = time.perf_counter() - started
+    if progress:
+        print(f"  <- {label}: {len(events)} eventos ({elapsed:.1f}s)", flush=True)
+    return events
+
+
+def run_radar(force: bool = False, notify: bool = True, progress: bool = False) -> dict:
     """Ejecuta una pasada completa; force ignora cadencias y notify controla alertas."""
     load_dotenv(BASE_DIR / ".env")
 
@@ -122,21 +135,30 @@ def run_radar(force: bool = False, notify: bool = True) -> dict:
     ai_router = FreeAIRouter()
 
     # 1. Procesar comandos de Telegram desde Android
+    if progress:
+        print("[1/5] Procesando comandos y preparando bandas...", flush=True)
     bands_modified = process_telegram_commands(bands_cfg, state, quota, events_data)
 
     collected_events: list[dict] = []
     bands = [b for b in bands_cfg.get("bands", []) if b.get("active", True)]
+    run_started = time.perf_counter()
 
     # 2. Revisar cada banda activa segun su cadencia
-    for band in bands:
+    for index, band in enumerate(bands, start=1):
         band_id = band["id"]
+        if progress:
+            print(f"[2/5] Banda {index}/{len(bands)}: {band.get('name', band_id)}", flush=True)
         watch_regions = resolve_band_regions(band, defaults)
         interval_h = resolve_band_interval_hours(band, defaults)
 
         # Resolver MusicBrainz MBID una sola vez si falta
         ext_ids = band.setdefault("external_ids", {})
         if not ext_ids.get("musicbrainz_mbid") and _source_is_due(quota, band_id, "musicbrainz_mbid", 168, force):
-            mbid = resolve_musicbrainz_mbid(band["name"])
+            mbid = _run_source(
+                f"{band['name']} · MusicBrainz",
+                lambda: [resolve_musicbrainz_mbid(band["name"])],
+                progress,
+            )[0]
             # Persistir el intento incluso si no hay coincidencia evita repetir
             # consultas fallidas a MusicBrainz en cada ejecución del radar.
             quota.mark_checked(band_id, "musicbrainz_mbid")
@@ -146,19 +168,35 @@ def run_radar(force: bool = False, notify: bool = True) -> dict:
 
         # --- Fuentes de refresco rapido (segun prioridad: 8h / 24h / 48h) ---
         if _source_is_due(quota, band_id, "official_site", interval_h, force):
-            collected_events.extend(check_official_site(band, watch_regions, state, quota, ai_router))
+            collected_events.extend(_run_source(
+                "Web oficial",
+                lambda: check_official_site(band, watch_regions, state, quota, ai_router),
+                progress,
+            ))
 
         if _source_is_due(quota, band_id, "rss", interval_h, force):
-            collected_events.extend(fetch_rss_events(band, watch_regions, state, quota, ai_router))
+            collected_events.extend(_run_source(
+                "RSS/Atom",
+                lambda: fetch_rss_events(band, watch_regions, state, quota, ai_router),
+                progress,
+            ))
 
         # Explicitly configured iCalendar calendars are free and parsed locally.
         if _source_is_due(quota, band_id, "ical", interval_h, force):
-            collected_events.extend(fetch_ical_events(band, watch_regions, state, quota))
+            collected_events.extend(_run_source(
+                "iCalendar",
+                lambda: fetch_ical_events(band, watch_regions, state, quota),
+                progress,
+            ))
 
         # Zero-cost hard policy: only public/no-key sources are enabled by default.
         # Ticketmaster and YouTube require API keys/quotas; they are deliberately disabled.
         if _source_is_due(quota, band_id, "bluesky", interval_h, force):
-            collected_events.extend(fetch_bluesky_events(band, watch_regions, state, quota, ai_router))
+            collected_events.extend(_run_source(
+                "Bluesky",
+                lambda: fetch_bluesky_events(band, watch_regions, state, quota, ai_router),
+                progress,
+            ))
 
         # --- Fuentes diarias / cada 24-48h (busqueda web gratuita) ---
         web_interval = max(24, interval_h)
@@ -167,11 +205,19 @@ def run_radar(force: bool = False, notify: bool = True) -> dict:
 
     # 3. Revisar promotoras y festivales espanoles/configurados
     if _source_is_due(quota, "global_promoters", "promoter_check", 8, force):
-        collected_events.extend(check_promoters_and_festivals(bands_cfg, state, quota, ai_router))
+        if progress:
+            print(f"[3/5] Promotoras y festivales ({len(bands_cfg.get('promoters_and_festivals', []))} configurados)...", flush=True)
+        collected_events.extend(_run_source(
+            "Promotoras/festivales",
+            lambda: check_promoters_and_festivals(bands_cfg, state, quota, ai_router),
+            progress,
+        ))
         quota.mark_checked("global_promoters", "promoter_check")
 
     # 4. Desduplicar y fusionar con events.json
     existing_events = events_data.get("events") or []
+    if progress:
+        print(f"[4/5] Fusionando {len(collected_events)} eventos recopilados...", flush=True)
     merged_events, newly_added = deduplicate_and_merge_events(existing_events, collected_events)
 
     # 5. Enviar alertas para eventos realmente nuevos (Telegram + respaldo Resend)
@@ -194,7 +240,13 @@ def run_radar(force: bool = False, notify: bool = True) -> dict:
         save_json(BANDS_PATH, bands_cfg)
     save_json(STATE_PATH, state)
     save_json(EVENTS_PATH, events_data)
+    if progress:
+        print("[5/5] Guardando datos y sincronizando la PWA...", flush=True)
     sync_web_data(bands_cfg, events_data, quota, state)
+
+    if progress:
+        elapsed = time.perf_counter() - run_started
+        print(f"Rastreo terminado en {elapsed / 60:.1f} min. {len(newly_added)} nuevos; {len(merged_events)} totales.", flush=True)
 
     return {
         "bands_checked": len(bands),
@@ -217,6 +269,11 @@ if __name__ == "__main__":
         action="store_true",
         help="No envía alertas durante esta ejecución.",
     )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Oculta el progreso; solo imprime el resumen final.",
+    )
     args = parser.parse_args()
-    summary = run_radar(force=args.force, notify=not args.no_notify)
+    summary = run_radar(force=args.force, notify=not args.no_notify, progress=not args.quiet)
     print(json.dumps(summary, indent=2, ensure_ascii=False))
