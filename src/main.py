@@ -300,7 +300,10 @@ def _run_source(
 
     elapsed = time.perf_counter() - started
     incomplete_key = f"_{source_id}_scan_incomplete" if source_id else None
-    partial = bool(state.get(incomplete_key)) if state is not None and incomplete_key else False
+    blocked_key = f"_{source_id}_scan_blocked_urls" if source_id else None
+    incomplete = bool(state.get(incomplete_key)) if state is not None and incomplete_key else False
+    blocked_urls = state.get(blocked_key) or [] if state is not None and blocked_key else []
+    partial = incomplete or bool(blocked_urls)
     acknowledgement_required = {
         "official_site", "rss", "ical", "youtube_rss", "bluesky",
         "youtube", "ticketmaster", "tavily", "serpapi",
@@ -333,8 +336,14 @@ def _run_source(
             "last_attempt_at": attempted_at,
             "failure_count": failures,
             "last_error": (
-                "Connector did not acknowledge a complete scan; retry pending."
-                if partial else None
+                "One or more configured endpoints failed; retry pending."
+                if incomplete else (
+                    f"robots.txt blocked {len(blocked_urls)} configured URL(s)."
+                    if blocked_urls else (
+                        "Connector did not acknowledge a complete scan; retry pending."
+                        if partial else None
+                    )
+                )
             ),
             "events_found": len(events), "duration_seconds": round(elapsed, 2),
         })
@@ -451,6 +460,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
                 progress, state, band_id, "official_site",
             ))
             state.pop("_official_site_scan_incomplete", None)
+            state.pop("_official_site_scan_blocked_urls", None)
 
         if _source_is_due(quota, band_id, "rss", interval_h, force):
             collected_events.extend(_run_source(
