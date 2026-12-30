@@ -19,7 +19,7 @@
       "name": "Route Resurrection",
       "country": "ES",
       "type": "promoter",
-      "url": null,
+      "url": "https://www.resurrectionfest.es/route/",
       "rss_url": null
     },
     {
@@ -35,7 +35,7 @@
       "name": "Live Nation España",
       "country": "ES",
       "type": "promoter",
-      "url": null,
+      "url": "https://www.livenation.es/",
       "rss_url": null
     },
     {
@@ -43,7 +43,7 @@
       "name": "MondoSonoro Agenda",
       "country": "ES",
       "type": "agenda",
-      "url": null,
+      "url": "https://www.mondosonoro.com/agenda-conciertos-festivales/",
       "rss_url": null
     },
     {
@@ -59,7 +59,7 @@
       "name": "PRK DreamHaus",
       "country": "DE",
       "type": "promoter",
-      "url": null,
+      "url": "https://www.prk-dreamhaus.com/",
       "rss_url": null
     },
     {
@@ -75,7 +75,7 @@
       "name": "act Entertainment",
       "country": "CH",
       "type": "promoter",
-      "url": null,
+      "url": "https://www.actentertainment.ch/",
       "rss_url": null
     },
     {
@@ -83,7 +83,7 @@
       "name": "Gadget Entertainment Group",
       "country": "CH",
       "type": "promoter",
-      "url": null,
+      "url": "https://gadget.ch/",
       "rss_url": null
     },
     {
@@ -91,7 +91,7 @@
       "name": "Arcadia Live",
       "country": "AT",
       "type": "promoter",
-      "url": null,
+      "url": "https://arcadia-live.com/",
       "rss_url": null
     },
     {
@@ -99,7 +99,7 @@
       "name": "Garorock",
       "country": "FR",
       "type": "festival",
-      "url": null,
+      "url": "https://www.garorock.com/",
       "rss_url": null
     },
     {
@@ -131,7 +131,7 @@
       "name": "Fuji Rock Festival",
       "country": "JP",
       "type": "festival",
-      "url": null,
+      "url": "https://en.fujirockfestival.com/",
       "rss_url": null
     },
     {
@@ -2279,7 +2279,7 @@
       ],
       "check_interval_hours": null,
       "sources": {
-        "official_url": null,
+        "official_url": "https://www.westsideboogie.com/",
         "tour_path_hints": [
           "/tour",
           "/shows",
