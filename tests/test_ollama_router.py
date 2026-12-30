@@ -193,3 +193,34 @@ def test_ai_router_tracks_unavailable_provider(monkeypatch):
     assert provider is None
     assert router.get_diagnostics()["provider_failures"] == 1
 
+def test_ollama_http_error_is_exposed_in_diagnostics(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    monkeypatch.setattr(
+        ai_router_module.requests,
+        "post",
+        lambda *args, **kwargs: SimpleNamespace(
+            status_code=500, text="model runner failed"
+        ),
+    )
+
+    assert router._call_ollama_text("concert announcement") is None
+    assert "HTTP 500" in router.get_diagnostics()["last_ollama_error"]
+    assert "model runner failed" in router.get_diagnostics()["last_ollama_error"]
+
+
+def test_ai_router_reports_malformed_ollama_response(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", False)
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    monkeypatch.setattr(router, "_call_ollama_text", lambda prompt: "not-json")
+
+    events, provider = router.extract_events_from_text("Band", "concert announcement")
+
+    assert events == []
+    assert provider is None
+    assert "invalid JSON response" in router.get_diagnostics()["last_error"]
+    assert router.get_diagnostics()["provider_errors"]["ollama-qwen3-4b"] == 1
+
