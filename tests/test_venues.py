@@ -104,3 +104,26 @@ def test_venue_feed_hash_prevents_reprocessing(monkeypatch):
 
     assert len(first) == 1
     assert second == []
+
+def test_blocked_venue_page_does_not_skip_separately_configured_feed(monkeypatch):
+    monkeypatch.setattr(
+        venues, "check_robots_txt",
+        lambda url: url.endswith("calendar.xml"),
+    )
+    monkeypatch.setattr(venues, "request_get", lambda *args, **kwargs: (_ for _ in ()).throw(
+        AssertionError("blocked venue page must not be fetched")
+    ))
+    monkeypatch.setattr(venues, "parse_feed_url", lambda url: SimpleNamespace(entries=[{
+        "title": "Parannoul live in Berlin",
+        "date_local": "2027-07-18",
+        "link": "https://venue.example/parannoul",
+    }]))
+    config = _config()
+    config["venues"][0]["url"] = "https://venue.example/"
+    quota = RecordingQuota()
+
+    events = venues.check_venues(config, {}, quota)
+
+    assert len(events) == 1
+    assert quota.checked == [("global_venues", "venue_check")]
+
