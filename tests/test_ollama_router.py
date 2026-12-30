@@ -138,3 +138,29 @@ def test_malformed_ollama_json_falls_back_to_groq(monkeypatch):
 
     assert provider == "groq-gpt-oss"
     assert events[0]["city"] == "Berlin"
+
+
+
+def test_ollama_is_preferred_when_both_free_providers_are_available(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    router = FreeAIRouter(quota_manager=SimpleNamespace(can_use=lambda _: True))
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    calls = []
+    monkeypatch.setattr(
+        router,
+        "_call_ollama_text",
+        lambda prompt: calls.append("ollama") or "[]",
+    )
+    monkeypatch.setattr(
+        router,
+        "_call_groq_text",
+        lambda prompt: calls.append("groq") or "[]",
+    )
+
+    events, provider = router.extract_events_from_text("Band", "Concert announcement")
+
+    assert events == []
+    assert provider == "ollama-qwen3-4b"
+    assert calls == ["ollama"]
