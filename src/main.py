@@ -263,16 +263,21 @@ def _run_source(
         return []
 
     elapsed = time.perf_counter() - started
+    incomplete_key = f"_{source_id}_scan_incomplete" if source_id else None
+    partial = bool(state.get(incomplete_key)) if state is not None and incomplete_key else False
     if state is not None and entity_id and source_id:
         record = state.setdefault("source_health", {}).setdefault(entity_id, {}).setdefault(source_id, {})
         record.update({
-            "status": "completed", "last_attempt_at": attempted_at,
-            "last_success_at": utc_now_iso(), "last_error": None,
+            "status": "partial" if partial else "completed",
+            "last_attempt_at": attempted_at,
+            "last_success_at": None if partial else utc_now_iso(),
+            "last_error": "One or more configured endpoints failed; retry pending." if partial else None,
             "events_found": len(events), "duration_seconds": round(elapsed, 2),
         })
     if progress:
         result_label = f"{len(events)} eventos" if events else "sin eventos coincidentes"
-        print(f"  <- {label}: {result_label} ({elapsed:.1f}s)", flush=True)
+        suffix = "; revisión parcial, se reintentará" if partial else ""
+        print(f"  <- {label}: {result_label}{suffix} ({elapsed:.1f}s)", flush=True)
     return events
 
 
