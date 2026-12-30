@@ -38,6 +38,7 @@ from src.sources.promoters import check_promoters_and_festivals
 from src.sources.rss_feeds import fetch_rss_events
 from src.sources.social_and_video import fetch_bluesky_events, fetch_youtube_events
 from src.sources.youtube_rss import fetch_youtube_rss_events
+from src.sources.venues import check_venues
 from src.sources.ticketmaster import fetch_ticketmaster_events
 from src.sources.web_search_and_ids import (
     enrich_setlistfm_history,
@@ -352,6 +353,17 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             progress,
         ))
         quota.mark_checked("global_promoters", "promoter_check")
+
+    # 3b. Consultar agendas y calendarios de salas configuradas.
+    venue_count = len(bands_cfg.get("venues") or [])
+    if venue_count and _source_is_due(quota, "global_venues", "venue_check", 12, force):
+        if progress:
+            print(f"[3b/5] Salas y agendas ({venue_count} configuradas)...", flush=True)
+        collected_events.extend(_run_source(
+            "Salas/agendas",
+            lambda: check_venues(bands_cfg, state, quota, progress=progress),
+            progress,
+        ))
 
     # 4. Desduplicar y fusionar con events.json
     existing_events = events_data.get("events") or []
