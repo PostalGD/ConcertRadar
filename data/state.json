@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "last_run_at": null,
+  "page_hashes": {},
+  "last_checked": {},
+  "quotas": {
+    "daily_reset_date": null,
+    "monthly_reset_month": null,
+    "daily_counts": {
+      "ticketmaster": 0,
+      "youtube_units": 0,
+      "youtube_search": 0,
+      "tinyfetch": 0,
+      "resend": 0
+    },
+    "monthly_counts": {
+      "jambase": 0,
+      "tavily": 0,
+      "serpapi": 0
+    }
+  },
+  "telegram_last_update_id": 0
+}

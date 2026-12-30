@@ -1,0 +1,18 @@
+{
+  "last_run_at": null,
+  "quotas": {
+    "daily": {
+      "ticketmaster": "0/4500",
+      "youtube_units": "0/9500",
+      "youtube_search": "0/90",
+      "tinyfetch": "0/900",
+      "resend": "0/95"
+    },
+    "monthly": {
+      "jambase": "0/950",
+      "tavily": "0/950",
+      "serpapi": "0/240"
+    }
+  },
+  "tour_history": {}
+}

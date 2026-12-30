@@ -1,0 +1,759 @@
+const EUROPE_CODES = new Set([
+  "ES", "PT", "FR", "DE", "IT", "GB", "UK", "NL", "BE", "AT",
+  "CH", "PL", "SE", "NO", "DK", "FI", "IE", "CZ", "HU", "GR"
+]);
+
+const MONTHS_ES = [
+  "ENE", "FEB", "MAR", "ABR", "MAY", "JUN",
+  "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"
+];
+
+let allEvents = [];
+let bandsConfig = { defaults: {}, bands: [], promoters_and_festivals: [] };
+let statusInfo = { last_run_at: null, quotas: { daily: {}, monthly: {} }, tour_history: {} };
+
+// Estado de filtros de bandas
+let selectedGenre = "ALL";
+let selectedCountry = "ALL";
+let quickEventFilter = "all";
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function todayIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getBandPreferredCountries(band) {
+  if (Array.isArray(band.preferred_countries) && band.preferred_countries.length) {
+    return band.preferred_countries;
+  }
+  if (Array.isArray(band.watch_regions) && band.watch_regions.length) {
+    return band.watch_regions;
+  }
+  return (bandsConfig.defaults && bandsConfig.defaults.watch_regions) || ["ES", "EUROPE"];
+}
+
+function getUnifiedPastHistory(bandId = null) {
+  const today = todayIso();
+  const bandNameMap = new Map((bandsConfig.bands || []).map((b) => [b.id, b.name]));
+  const items = [];
+  const seen = new Set();
+
+  // 1) Historial desde Setlist.fm guardado en status.json
+  const rawHistory = statusInfo.tour_history || {};
+  const targetBandIds = bandId ? [bandId] : Object.keys(rawHistory);
+  for (const bId of targetBandIds) {
+    const entries = rawHistory[bId] || [];
+    for (const entry of entries) {
+      if (typeof entry === "string") {
+        const key = `${bId}|str|${entry}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        items.push({
+          band_id: bId,
+          band_name: bandNameMap.get(bId) || bId,
+          date: "",
+          venue: null,
+          city: entry,
+          country_code: null,
+          tour_name: null,
+          url: null,
+          source: "setlist.fm",
+        });
+      } else if (entry && typeof entry === "object") {
+        const key = `${bId}|${entry.date || ""}|${(entry.city || "").toLowerCase()}|${(entry.venue || "").toLowerCase()}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        items.push({
+          band_id: bId,
+          band_name: bandNameMap.get(bId) || bId,
+          date: entry.date || "",
+          venue: entry.venue || null,
+          city: entry.city || "Desconocida",
+          country_code: entry.country_code || null,
+          tour_name: entry.tour_name || null,
+          url: entry.url || null,
+          source: entry.source || "setlist.fm",
+        });
+      }
+    }
+  }
+
+  // 2) Eventos ya pasados de events.json
+  for (const ev of allEvents) {
+    if (bandId && ev.band_id !== bandId) continue;
+    if (!ev.date_local || ev.date_local >= today) continue;
+    const key = `${ev.band_id}|${ev.date_local}|${(ev.city || "").toLowerCase()}|${(ev.venue || "").toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push({
+      band_id: ev.band_id,
+      band_name: ev.band_name,
+      date: ev.date_local,
+      venue: ev.venue || null,
+      city: ev.city || "Desconocida",
+      country_code: ev.country_code || null,
+      tour_name: null,
+      url: ev.ticket_url || ev.source_url || null,
+      source: ev.source_type || "radar",
+    });
+  }
+
+  return items.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+}
+
+function getUpcomingEvents(bandId = null) {
+  const today = todayIso();
+  return allEvents
+    .filter((ev) => {
+      if (bandId && ev.band_id !== bandId) return false;
+      return !ev.date_local || ev.date_local >= today;
+    })
+    .sort((a, b) => (a.date_local || "").localeCompare(b.date_local || ""));
+}
+
+function formatDateBadge(dateStr) {
+  if (!dateStr || dateStr.length < 10) {
+    return { day: "?", month: "TBD", year: "" };
+  }
+  const [y, m, d] = dateStr.split("-");
+  const mIdx = Math.max(0, Math.min(11, parseInt(m, 10) - 1));
+  return { day: d, month: MONTHS_ES[mIdx] || m, year: y };
+}
+
+
+function getCountdownLabel(dateStr) {
+  if (!dateStr || dateStr.length < 10) return "";
+  const today = new Date(todayIso() + "T00:00:00");
+  const target = new Date(dateStr + "T00:00:00");
+  const diffDays = Math.round((target - today) / 86400000);
+  if (diffDays === 0) return "🔥 HOY";
+  if (diffDays === 1) return "⚡ MAÑANA";
+  if (diffDays > 1 && diffDays <= 30) return `⏳ En ${diffDays} días`;
+  return "";
+}
+
+function buildGoogleMapsUrl(ev) {
+  if (ev.map_url) return ev.map_url;
+  if (ev.venue_lat != null && ev.venue_lon != null) {
+    return `https://www.google.com/maps/search/?api=1&query=${ev.venue_lat},${ev.venue_lon}`;
+  }
+  const parts = [ev.venue, ev.venue_address, ev.city, ev.country_code].filter(Boolean);
+  if (!parts.length) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(parts.join(", "))}`;
+}
+
+function buildGoogleCalendarUrl(ev) {
+  if (!ev.date_local || ev.date_local.length < 10) return null;
+  const title = `🎸 ${ev.band_name || "Concierto"} @ ${ev.venue || ev.city || ""}`;
+  const location = [ev.venue, ev.venue_address, ev.city, ev.country_code].filter(Boolean).join(", ");
+  const desc = [
+    ev.price_text ? `Precio: ${ev.price_text}` : "",
+    ev.ticket_url ? `Entradas: ${ev.ticket_url}` : "",
+    ev.map_url ? `Mapa: ${ev.map_url}` : "",
+  ].filter(Boolean).join("\n");
+
+  const dClean = ev.date_local.replace(/-/g, "");
+  let datesParam = "";
+  if (ev.time_local && /^\d{2}:\d{2}$/.test(ev.time_local)) {
+    const tClean = ev.time_local.replace(":", "") + "00";
+    const hEnd = String(Math.min(23, parseInt(ev.time_local.slice(0, 2), 10) + 3)).padStart(2, "0");
+    const tEnd = hEnd + ev.time_local.slice(3, 5) + "00";
+    datesParam = `${dClean}T${tClean}/${dClean}T${tEnd}`;
+  } else {
+    const nextDay = new Date(ev.date_local + "T00:00:00Z");
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+    datesParam = `${dClean}/${nextDay.toISOString().slice(0, 10).replace(/-/g, "")}`;
+  }
+
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${datesParam}&location=${encodeURIComponent(location)}&details=${encodeURIComponent(desc)}`;
+}
+
+async function shareEvent(eventKey) {
+  const ev = allEvents.find((e) => e.event_key === eventKey);
+  if (!ev) return;
+  const mapUrl = buildGoogleMapsUrl(ev);
+  const text = [
+    `🎸 ${ev.band_name} en directo`,
+    `📅 ${ev.date_local || "Fecha por confirmar"}${ev.time_local ? " · " + ev.time_local : ""}`,
+    `📍 ${ev.venue || "Sala por confirmar"}${ev.venue_address ? " (" + ev.venue_address + ")" : ""} — ${ev.city || "?"}`,
+    ev.price_text ? `💶 ${ev.price_text}` : "",
+    ev.ticket_url ? `🎟️ Entradas: ${ev.ticket_url}` : "",
+    mapUrl ? `🗺️ Mapa: ${mapUrl}` : "",
+  ].filter(Boolean).join("\n");
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: `${ev.band_name} — Concierto`, text, url: ev.ticket_url || mapUrl || window.location.href });
+      return;
+    } catch (_) {}
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    await navigator.clipboard.writeText(text);
+    alert("Detalles del concierto copiados al portapapeles.");
+  }
+}
+
+// Listeners barra rápida de conciertos
+document.querySelectorAll("[data-ev-quick]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-ev-quick]").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    quickEventFilter = btn.dataset.evQuick;
+    renderEvents();
+  });
+});
+
+// Navegación por pestañas
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    const target = btn.dataset.tab;
+    ["events", "bands", "history", "quotas"].forEach((t) => {
+      document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== target);
+    });
+  });
+});
+
+// Listeners de filtros
+["search-input", "region-filter", "status-filter", "sort-filter"].forEach((id) => {
+  document.getElementById(id).addEventListener("input", renderEvents);
+});
+
+document.getElementById("band-search-input").addEventListener("input", renderBands);
+document.getElementById("clear-band-filters").addEventListener("click", () => {
+  selectedGenre = "ALL";
+  selectedCountry = "ALL";
+  document.getElementById("band-search-input").value = "";
+  renderBandTagBars();
+  renderBands();
+});
+
+["history-search-input", "history-band-filter", "history-country-filter"].forEach((id) => {
+  document.getElementById(id).addEventListener("input", renderHistory);
+});
+
+// Modal de banda
+document.getElementById("modal-backdrop").addEventListener("click", closeBandModal);
+document.getElementById("modal-close").addEventListener("click", closeBandModal);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeBandModal();
+});
+
+function closeBandModal() {
+  document.getElementById("band-modal").classList.add("hidden");
+}
+
+function openBandModal(bandId) {
+  const band = (bandsConfig.bands || []).find((b) => b.id === bandId);
+  if (!band) return;
+
+  document.getElementById("modal-band-name").textContent = band.name;
+  document.getElementById("modal-band-origin").textContent = band.origin
+    ? `Origen: ${band.origin} · Prioridad: ${band.priority || "normal"}`
+    : `Prioridad: ${band.priority || "normal"}`;
+
+  const genres = (band.genres || [])
+    .map((g) => `<span class="tag-chip genre">🎵 ${escapeHtml(g)}</span>`)
+    .join("");
+  const countries = getBandPreferredCountries(band)
+    .map((c) => `<span class="tag-chip country">📍 ${escapeHtml(c)}</span>`)
+    .join("");
+
+  const sources = band.sources || {};
+  const links = [];
+  if (sources.official_url) {
+    links.push(`<a class="btn-link btn-secondary" href="${escapeHtml(sources.official_url)}" target="_blank" rel="noopener">🌐 Web oficial</a>`);
+  }
+  if (sources.youtube_handle) {
+    const yt = sources.youtube_handle.startsWith("@") ? sources.youtube_handle : `@${sources.youtube_handle}`;
+    links.push(`<a class="btn-link btn-secondary" href="https://www.youtube.com/${escapeHtml(yt)}" target="_blank" rel="noopener">▶️ YouTube</a>`);
+  }
+  if (sources.bluesky_handle) {
+    links.push(`<a class="btn-link btn-secondary" href="https://bsky.app/profile/${escapeHtml(sources.bluesky_handle)}" target="_blank" rel="noopener">🦋 Bluesky</a>`);
+  }
+
+  const upcoming = getUpcomingEvents(band.id);
+  const upcomingHtml = upcoming.length
+    ? upcoming.map((ev) => `
+        <div class="history-item">
+          <div>
+            <strong>${escapeHtml(ev.date_local)}</strong> · ${escapeHtml(ev.venue || "Sala por confirmar")}<br>
+            <small class="muted">${escapeHtml(ev.city || "?")} ${ev.country_code ? `(${escapeHtml(ev.country_code)})` : ""}</small>
+          </div>
+          ${ev.ticket_url ? `<a class="btn-link" href="${escapeHtml(ev.ticket_url)}" target="_blank" rel="noopener">Entradas</a>` : `<span class="badge badge-announced">${escapeHtml(ev.status || "announced")}</span>`}
+        </div>
+      `).join("")
+    : `<p class="meta">Sin conciertos próximos detectados por ahora.</p>`;
+
+  const past = getUnifiedPastHistory(band.id);
+  // Calcular ciudades/países más visitados
+  const placeCounts = {};
+  for (const h of past) {
+    const label = h.country_code ? `${h.city} (${h.country_code})` : h.city;
+    if (label) placeCounts[label] = (placeCounts[label] || 0) + 1;
+  }
+  const topPlaces = Object.entries(placeCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([place, count]) => `<span class="tag-chip">${escapeHtml(place)} ×${count}</span>`)
+    .join("");
+
+  const pastHtml = past.length
+    ? past.map((h) => `
+        <div class="history-item">
+          <div>
+            <strong>${escapeHtml(h.date || "Fecha s/d")}</strong> · ${escapeHtml(h.venue || "Sala s/d")}<br>
+            <small class="muted">${escapeHtml(h.city)} ${h.country_code ? `(${escapeHtml(h.country_code)})` : ""}${h.tour_name ? ` · <em>${escapeHtml(h.tour_name)}</em>` : ""}</small>
+          </div>
+          ${h.url ? `<a class="btn-link btn-secondary" href="${escapeHtml(h.url)}" target="_blank" rel="noopener">Ver</a>` : `<span class="badge badge-muted">${escapeHtml(h.source)}</span>`}
+        </div>
+      `).join("")
+    : `<p class="meta">Aún no hay historial de giras pasadas para esta banda. Se rellenará automáticamente en la próxima pasada con Setlist.fm.</p>`;
+
+  document.getElementById("modal-body").innerHTML = `
+    <div class="band-tags-row">${genres}${countries}</div>
+    ${band.notes ? `<div class="evidence">${escapeHtml(band.notes)}</div>` : ""}
+    ${links.length ? `<div class="card-actions">${links.join("")}</div>` : ""}
+
+    <div class="modal-section">
+      <h3>📅 Próximos conciertos (${upcoming.length})</h3>
+      ${upcomingHtml}
+    </div>
+
+    ${topPlaces ? `
+      <div class="modal-section">
+        <h3>🧭 Lugares donde suele tocar</h3>
+        <div class="tags-scroll">${topPlaces}</div>
+      </div>
+    ` : ""}
+
+    <div class="modal-section">
+      <h3>🕰️ Historial de conciertos pasados (${past.length})</h3>
+      ${pastHtml}
+    </div>
+  `;
+
+  document.getElementById("band-modal").classList.remove("hidden");
+}
+
+async function loadAll() {
+  try {
+    const [evRes, bRes, stRes] = await Promise.all([
+      fetch("./data/events.json"),
+      fetch("./data/bands.json"),
+      fetch("./data/status.json")
+    ]);
+    if (evRes.ok) {
+      const evJson = await evRes.json();
+      allEvents = evJson.events || [];
+    }
+    if (bRes.ok) {
+      bandsConfig = await bRes.json();
+    }
+    if (stRes.ok) {
+      statusInfo = await stRes.json();
+    }
+  } catch (err) {
+    console.error("Error cargando datos:", err);
+  }
+
+  const updated = statusInfo.last_run_at
+    ? `Última pasada: ${new Date(statusInfo.last_run_at).toLocaleString("es-ES")}`
+    : "Pendiente de primera ejecución";
+  document.getElementById("last-updated").textContent = updated;
+
+  renderStats();
+  renderBandTagBars();
+  populateHistoryFilters();
+  renderEvents();
+  renderBands();
+  renderHistory();
+  renderQuotas();
+}
+
+function renderStats() {
+  const upcoming = getUpcomingEvents();
+  const esCount = upcoming.filter((e) => (e.country_code || "").toUpperCase() === "ES").length;
+  const activeBands = (bandsConfig.bands || []).filter((b) => b.active !== false).length;
+  const pastCount = getUnifiedPastHistory().length;
+
+  document.getElementById("stat-upcoming").textContent = upcoming.length;
+  document.getElementById("stat-es").textContent = esCount;
+  document.getElementById("stat-bands").textContent = activeBands;
+  document.getElementById("stat-history").textContent = pastCount;
+}
+
+function getDistanceLabel(km) {
+  if (km == null || Number.isNaN(Number(km))) return "";
+  const val = Math.round(Number(km));
+  if (val < 25) return "📍 En Madrid";
+  return `📏 ~${val.toLocaleString("es-ES")} km`;
+}
+
+function renderEvents() {
+  const q = document.getElementById("search-input").value.trim().toLowerCase();
+  const region = document.getElementById("region-filter").value;
+  const status = document.getElementById("status-filter").value;
+  const sortMode = (document.getElementById("sort-filter") && document.getElementById("sort-filter").value) || "proximity";
+  const today = new Date(todayIso() + "T00:00:00");
+
+  const filtered = getUpcomingEvents().filter((ev) => {
+    if (status !== "ALL" && ev.status !== status) return false;
+    const cc = (ev.country_code || "").toUpperCase();
+    if (region === "ES" && cc !== "ES") return false;
+    if (region === "EUROPE" && !EUROPE_CODES.has(cc)) return false;
+
+    if (quickEventFilter === "es" && cc !== "ES") return false;
+    if (quickEventFilter === "priced" && !ev.price_text) return false;
+    if (quickEventFilter === "30d") {
+      if (!ev.date_local || ev.date_local.length < 10) return false;
+      const diff = (new Date(ev.date_local + "T00:00:00") - today) / 86400000;
+      if (diff < 0 || diff > 30) return false;
+    }
+
+    if (q) {
+      const blob = `${ev.band_name} ${ev.city} ${ev.venue || ""} ${ev.venue_address || ""} ${ev.country_code || ""}`.toLowerCase();
+      if (!blob.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => {
+    if (sortMode === "proximity") {
+      const da = a.distance_madrid_km != null ? Number(a.distance_madrid_km) : 999999;
+      const db = b.distance_madrid_km != null ? Number(b.distance_madrid_km) : 999999;
+      if (da !== db) return da - db;
+      return (a.date_local || "9999-99-99").localeCompare(b.date_local || "9999-99-99");
+    }
+    if (sortMode === "price") {
+      const pa = a.price_min != null ? Number(a.price_min) : 999999;
+      const pb = b.price_min != null ? Number(b.price_min) : 999999;
+      if (pa !== pb) return pa - pb;
+      return (a.date_local || "9999-99-99").localeCompare(b.date_local || "9999-99-99");
+    }
+    return (a.date_local || "9999-99-99").localeCompare(b.date_local || "9999-99-99");
+  });
+
+  const container = document.getElementById("events-list");
+  if (!filtered.length) {
+    container.innerHTML = `<div class="empty">No hay conciertos próximos con los filtros actuales.<br><small>Añade bandas desde Telegram con <code>/add Nombre</code> o espera a la próxima pasada.</small></div>`;
+    return;
+  }
+
+  container.innerHTML = filtered.map((ev) => {
+    const st = ev.status || "announced";
+    const d = formatDateBadge(ev.date_local);
+    const countdown = getCountdownLabel(ev.date_local);
+    const mapUrl = buildGoogleMapsUrl(ev);
+    const calUrl = buildGoogleCalendarUrl(ev);
+
+    const ticketBtn = ev.ticket_url
+      ? `<a class="btn-link" href="${escapeHtml(ev.ticket_url)}" target="_blank" rel="noopener">🎟️ Entradas</a>`
+      : "";
+    const mapBtn = mapUrl
+      ? `<a class="btn-link btn-secondary" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">📍 Mapa</a>`
+      : "";
+    const calBtn = calUrl
+      ? `<a class="btn-link btn-secondary" href="${escapeHtml(calUrl)}" target="_blank" rel="noopener">📅 Calendario</a>`
+      : "";
+    const shareBtn = `<button type="button" class="btn-link btn-secondary btn-share" data-share-key="${escapeHtml(ev.event_key)}">📤 Compartir</button>`;
+    const srcBtn = ev.source_url
+      ? `<a class="btn-link btn-secondary" href="${escapeHtml(ev.source_url)}" target="_blank" rel="noopener">Fuente (${escapeHtml(ev.source_type || "web")})</a>`
+      : "";
+
+    const addressPart = ev.venue_address ? ` · ${escapeHtml(ev.venue_address)}` : "";
+
+    return `
+      <article class="card event-card">
+        <div class="date-box">
+          <span class="date-day">${escapeHtml(d.day)}</span>
+          <span class="date-month">${escapeHtml(d.month)}</span>
+          <span class="date-year">${escapeHtml(d.year)}</span>
+        </div>
+        <div>
+          <div class="card-head">
+            <h2 class="band-name">${escapeHtml(ev.band_name)}</h2>
+            <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;">
+              ${getDistanceLabel(ev.distance_madrid_km) ? `<span class="badge badge-dist">${escapeHtml(getDistanceLabel(ev.distance_madrid_km))}</span>` : ""}
+              ${countdown ? `<span class="countdown-pill">${escapeHtml(countdown)}</span>` : ""}
+              <span class="badge badge-${escapeHtml(st)}">${escapeHtml(st)}</span>
+            </div>
+          </div>
+          <p class="meta">📍 ${escapeHtml(ev.venue || "Sala por confirmar")}${addressPart} — <strong>${escapeHtml(ev.city || "?")}</strong> ${ev.country_code ? `(${escapeHtml(ev.country_code)})` : ""}</p>
+          ${ev.time_local ? `<p class="meta">🕒 Hora local: <strong>${escapeHtml(ev.time_local)}</strong></p>` : ""}
+          ${ev.price_text ? `<span class="price-pill">💶 ${escapeHtml(ev.price_text)}</span>` : ""}
+          ${ev.raw_evidence ? `<div class="evidence">${escapeHtml(ev.raw_evidence)}</div>` : ""}
+          <div class="card-actions">${ticketBtn}${mapBtn}${calBtn}${shareBtn}${srcBtn}</div>
+        </div>
+      </article>
+    `;
+  }).join("");
+
+  container.querySelectorAll("[data-share-key]").forEach((btn) => {
+    btn.addEventListener("click", () => shareEvent(btn.dataset.shareKey));
+  });
+}
+
+function renderBandTagBars() {
+  const bands = bandsConfig.bands || [];
+  const genresSet = new Set();
+  const countriesSet = new Set();
+
+  for (const b of bands) {
+    (b.genres || []).forEach((g) => genresSet.add(g));
+    getBandPreferredCountries(b).forEach((c) => countriesSet.add(c));
+  }
+
+  const genresBar = document.getElementById("genre-tags-bar");
+  const genres = ["ALL", ...Array.from(genresSet).sort()];
+  genresBar.innerHTML = genres.map((g) => `
+    <button type="button" class="tag-chip genre ${selectedGenre === g ? "active" : ""}" data-genre="${escapeHtml(g)}">
+      ${g === "ALL" ? "Todos" : escapeHtml(g)}
+    </button>
+  `).join("");
+
+  genresBar.querySelectorAll("[data-genre]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedGenre = btn.dataset.genre;
+      renderBandTagBars();
+      renderBands();
+    });
+  });
+
+  const countriesBar = document.getElementById("country-tags-bar");
+  const countries = ["ALL", ...Array.from(countriesSet).sort()];
+  countriesBar.innerHTML = countries.map((c) => `
+    <button type="button" class="tag-chip country ${selectedCountry === c ? "active" : ""}" data-country="${escapeHtml(c)}">
+      ${c === "ALL" ? "Todos" : escapeHtml(c)}
+    </button>
+  `).join("");
+
+  countriesBar.querySelectorAll("[data-country]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedCountry = btn.dataset.country;
+      renderBandTagBars();
+      renderBands();
+    });
+  });
+
+  const hasFilters = selectedGenre !== "ALL" || selectedCountry !== "ALL";
+  document.getElementById("clear-band-filters").classList.toggle("hidden", !hasFilters);
+}
+
+function renderBands() {
+  const container = document.getElementById("bands-list");
+  const info = document.getElementById("bands-count-info");
+  const q = document.getElementById("band-search-input").value.trim().toLowerCase();
+  const bands = bandsConfig.bands || [];
+  const promoters = bandsConfig.promoters_and_festivals || [];
+
+  const filtered = bands.filter((b) => {
+    const genres = b.genres || [];
+    const countries = getBandPreferredCountries(b);
+    if (selectedGenre !== "ALL" && !genres.includes(selectedGenre)) return false;
+    if (selectedCountry !== "ALL" && !countries.includes(selectedCountry)) return false;
+    if (q) {
+      const blob = [
+        b.name,
+        b.origin || "",
+        b.notes || "",
+        ...(b.aliases || []),
+        ...genres,
+        ...countries,
+      ].join(" ").toLowerCase();
+      if (!blob.includes(q)) return false;
+    }
+    return true;
+  });
+
+  info.textContent = `Mostrando ${filtered.length} de ${bands.length} banda(s) vigiladas`;
+
+  const bandCards = filtered.map((b) => {
+    const active = b.active !== false;
+    const countries = getBandPreferredCountries(b);
+    const genres = b.genres || [];
+    const upcomingCount = getUpcomingEvents(b.id).length;
+    const pastHistory = getUnifiedPastHistory(b.id);
+
+    const genreTagsHtml = genres
+      .map((g) => `<button type="button" class="tag-chip genre" data-quick-genre="${escapeHtml(g)}">🎵 ${escapeHtml(g)}</button>`)
+      .join("");
+    const countryTagsHtml = countries
+      .map((c) => `<button type="button" class="tag-chip country" data-quick-country="${escapeHtml(c)}">📍 ${escapeHtml(c)}</button>`)
+      .join("");
+
+    const previewCities = pastHistory
+      .slice(0, 4)
+      .map((h) => (h.country_code ? `${h.city} (${h.country_code})` : h.city))
+      .join(" · ");
+
+    return `
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="band-name">${escapeHtml(b.name)}</h2>
+            <small class="muted">${b.origin ? `${escapeHtml(b.origin)} · ` : ""}Prioridad: <strong>${escapeHtml(b.priority || "normal")}</strong></small>
+          </div>
+          <span class="badge ${active ? "badge-announced" : "badge-postponed"}">${active ? "Activa" : "Pausada"}</span>
+        </div>
+
+        <div class="band-tags-row">${genreTagsHtml}${countryTagsHtml}</div>
+
+        ${previewCities ? `<div class="evidence">🕰️ Tocaron recientemente en: ${escapeHtml(previewCities)}</div>` : ""}
+
+        <div class="card-actions">
+          <button type="button" class="btn-link" data-open-band="${escapeHtml(b.id)}">
+            Ver ficha e historial (${pastHistory.length})
+          </button>
+          <span class="badge badge-info" style="align-self:center;">${upcomingCount} próximo(s)</span>
+        </div>
+      </article>
+    `;
+  }).join("");
+
+  const promCard = `
+    <article class="card">
+      <div class="card-head">
+        <h2 class="band-name">Promotoras y Festivales vigilados</h2>
+        <span class="badge badge-info">${promoters.length}</span>
+      </div>
+      <p class="meta">${promoters.map((p) => escapeHtml(p.name)).join(" · ")}</p>
+    </article>
+  `;
+
+  container.innerHTML = (bandCards || `<div class="empty">Ninguna banda coincide con tu búsqueda o tags seleccionados.</div>`) + promCard;
+
+  container.querySelectorAll("[data-open-band]").forEach((btn) => {
+    btn.addEventListener("click", () => openBandModal(btn.dataset.openBand));
+  });
+  container.querySelectorAll("[data-quick-genre]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedGenre = btn.dataset.quickGenre;
+      renderBandTagBars();
+      renderBands();
+    });
+  });
+  container.querySelectorAll("[data-quick-country]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedCountry = btn.dataset.quickCountry;
+      renderBandTagBars();
+      renderBands();
+    });
+  });
+}
+
+function populateHistoryFilters() {
+  const bandSel = document.getElementById("history-band-filter");
+  const countrySel = document.getElementById("history-country-filter");
+  const items = getUnifiedPastHistory();
+
+  const bands = Array.from(new Map((bandsConfig.bands || []).map((b) => [b.id, b.name])).entries());
+  bandSel.innerHTML = `<option value="ALL">Todas las bandas</option>` +
+    bands.map(([id, name]) => `<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`).join("");
+
+  const countries = Array.from(new Set(items.map((i) => i.country_code).filter(Boolean))).sort();
+  countrySel.innerHTML = `<option value="ALL">Todos los países</option>` +
+    countries.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+}
+
+function renderHistory() {
+  const q = document.getElementById("history-search-input").value.trim().toLowerCase();
+  const bandFilter = document.getElementById("history-band-filter").value;
+  const countryFilter = document.getElementById("history-country-filter").value;
+
+  const items = getUnifiedPastHistory().filter((h) => {
+    if (bandFilter !== "ALL" && h.band_id !== bandFilter) return false;
+    if (countryFilter !== "ALL" && (h.country_code || "").toUpperCase() !== countryFilter) return false;
+    if (q) {
+      const blob = `${h.band_name} ${h.city} ${h.venue || ""} ${h.country_code || ""} ${h.tour_name || ""}`.toLowerCase();
+      if (!blob.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const container = document.getElementById("history-list");
+  if (!items.length) {
+    container.innerHTML = `<div class="empty">Aún no hay registros en el historial pasado.<br><small>Se irán recopilando automáticamente desde Setlist.fm y tus eventos pasados.</small></div>`;
+    return;
+  }
+
+  container.innerHTML = items.map((h) => {
+    const d = formatDateBadge(h.date);
+    return `
+      <article class="card event-card">
+        <div class="date-box">
+          <span class="date-day">${escapeHtml(d.day)}</span>
+          <span class="date-month">${escapeHtml(d.month)}</span>
+          <span class="date-year">${escapeHtml(d.year)}</span>
+        </div>
+        <div>
+          <div class="card-head">
+            <h2 class="band-name">${escapeHtml(h.band_name)}</h2>
+            <span class="badge badge-muted">${escapeHtml(h.source)}</span>
+          </div>
+          <p class="meta">📍 ${escapeHtml(h.venue || "Sala por confirmar")} — <strong>${escapeHtml(h.city)}</strong> ${h.country_code ? `(${escapeHtml(h.country_code)})` : ""}</p>
+          ${h.tour_name ? `<p class="meta">🎤 Gira: <strong>${escapeHtml(h.tour_name)}</strong></p>` : ""}
+          ${h.url ? `<div class="card-actions"><a class="btn-link btn-secondary" href="${escapeHtml(h.url)}" target="_blank" rel="noopener">Ver en ${escapeHtml(h.source)}</a></div>` : ""}
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
+function renderQuotaBars(entries) {
+  if (!entries.length) return "<p class='meta'>Sin datos aún.</p>";
+  return entries.map(([k, val]) => {
+    const [usedStr, maxStr] = String(val).split("/");
+    const used = parseInt(usedStr, 10) || 0;
+    const max = parseInt(maxStr, 10) || 1;
+    const pct = Math.min(100, Math.round((used / max) * 100));
+    const cls = pct >= 90 ? "danger" : pct >= 70 ? "warn" : "";
+    return `
+      <div class="quota-row">
+        <div class="quota-head">
+          <strong>${escapeHtml(k)}</strong>
+          <span class="muted">${escapeHtml(val)} (${pct}%)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill ${cls}" style="width:${pct}%"></div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderQuotas() {
+  const container = document.getElementById("quotas-list");
+  const daily = Object.entries((statusInfo.quotas && statusInfo.quotas.daily) || {});
+  const monthly = Object.entries((statusInfo.quotas && statusInfo.quotas.monthly) || {});
+
+  container.innerHTML = `
+    <article class="card">
+      <div class="card-head">
+        <h2 class="band-name">Cuotas Diarias (topes gratis)</h2>
+        <span class="badge badge-info">Reset 00:00 UTC</span>
+      </div>
+      ${renderQuotaBars(daily)}
+    </article>
+    <article class="card">
+      <div class="card-head">
+        <h2 class="band-name">Cuotas Mensuales (topes gratis)</h2>
+        <span class="badge badge-info">0 € sin tarjeta</span>
+      </div>
+      ${renderQuotaBars(monthly)}
+    </article>
+  `;
+}
+
+loadAll();

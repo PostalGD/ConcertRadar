@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1120" />
+  <title>Radar de Conciertos</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="./icon.svg" alt="Radar" />
+      <div>
+        <h1>Radar de Conciertos</h1>
+        <small id="last-updated">Cargando estado...</small>
+      </div>
+    </div>
+    <span class="badge badge-info">0 €/mes</span>
+  </header>
+
+  <main class="container">
+    <!-- Resumen rápido -->
+    <section class="stats-grid" aria-label="Resumen">
+      <div class="stat-card">
+        <span class="stat-value" id="stat-upcoming">0</span>
+        <span class="stat-label">Próximos</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-value" id="stat-es">0</span>
+        <span class="stat-label">En España</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-value" id="stat-bands">0</span>
+        <span class="stat-label">Bandas</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-value" id="stat-history">0</span>
+        <span class="stat-label">Historial</span>
+      </div>
+    </section>
+
+    <!-- Navegación principal -->
+    <nav class="tabs" aria-label="Secciones">
+      <button class="tab-btn active" data-tab="events">Conciertos</button>
+      <button class="tab-btn" data-tab="bands">Bandas</button>
+      <button class="tab-btn" data-tab="history">Historial</button>
+      <button class="tab-btn" data-tab="quotas">Cuotas</button>
+    </nav>
+
+    <!-- TAB 1: Próximos Conciertos -->
+    <section id="tab-events">
+      <div class="filters">
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input id="search-input" type="search" placeholder="Buscar concierto por banda, ciudad, sala o país..." />
+        </div>
+        <select id="region-filter" aria-label="Filtrar por región">
+          <option value="ALL">🌍 Todas las regiones</option>
+          <option value="ES">🇪🇸 España (ES)</option>
+          <option value="EUROPE">🇪🇺 Europa</option>
+        </select>
+        <select id="status-filter" aria-label="Filtrar por estado">
+          <option value="ALL">Todos los estados</option>
+          <option value="announced">Anunciado</option>
+          <option value="postponed">Pospuesto</option>
+          <option value="cancelled">Cancelado</option>
+        </select>
+        <select id="sort-filter" aria-label="Ordenar conciertos">
+          <option value="proximity">📍 Más cercanos a Madrid</option>
+          <option value="date">📅 Fecha (más próximos)</option>
+          <option value="price">💶 Precio (más baratos)</option>
+        </select>
+      </div>
+      <div class="quick-bar">
+        <button type="button" class="tag-chip active" data-ev-quick="all">Todos</button>
+        <button type="button" class="tag-chip" data-ev-quick="es">🇪🇸 España</button>
+        <button type="button" class="tag-chip" data-ev-quick="30d">⏳ Próximos 30 días</button>
+        <button type="button" class="tag-chip" data-ev-quick="priced">💶 Con precio</button>
+        <a class="tag-chip genre" href="./data/concerts.ics" download="radar-conciertos.ics">📅 Calendario (.ics)</a>
+      </div>
+      <div id="events-list"></div>
+    </section>
+
+    <!-- TAB 2: Bandas (con Search Bar y Tags de Género / País Preferido) -->
+    <section id="tab-bands" class="hidden">
+      <div class="bands-toolbar">
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">🎸</span>
+          <input id="band-search-input" type="search" placeholder="Buscar banda por nombre, género, origen o país..." />
+        </div>
+
+        <div class="tag-filter-block">
+          <div class="tag-filter-header">
+            <span class="filter-title">🎵 Género musical</span>
+            <button id="clear-band-filters" class="btn-clear hidden" type="button">Limpiar filtros</button>
+          </div>
+          <div id="genre-tags-bar" class="tags-scroll"></div>
+        </div>
+
+        <div class="tag-filter-block">
+          <div class="tag-filter-header">
+            <span class="filter-title">📍 País / región preferida para tocar</span>
+          </div>
+          <div id="country-tags-bar" class="tags-scroll"></div>
+        </div>
+      </div>
+
+      <div id="bands-count-info" class="results-meta"></div>
+      <div id="bands-list"></div>
+    </section>
+
+    <!-- TAB 3: Historial de dónde tocaron en el pasado -->
+    <section id="tab-history" class="hidden">
+      <div class="filters">
+        <div class="search-box">
+          <span class="search-icon" aria-hidden="true">🕰️</span>
+          <input id="history-search-input" type="search" placeholder="Buscar en historial por banda, ciudad, sala o gira..." />
+        </div>
+        <select id="history-band-filter" aria-label="Filtrar historial por banda">
+          <option value="ALL">Todas las bandas</option>
+        </select>
+        <select id="history-country-filter" aria-label="Filtrar historial por país">
+          <option value="ALL">Todos los países</option>
+        </select>
+      </div>
+      <div id="history-list"></div>
+    </section>
+
+    <!-- TAB 4: Cuotas gratis -->
+    <section id="tab-quotas" class="hidden">
+      <div id="quotas-list"></div>
+    </section>
+  </main>
+
+  <!-- Modal / Sheet de detalle de banda + historial pasado -->
+  <div id="band-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-band-name">
+    <div class="modal-backdrop" id="modal-backdrop"></div>
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-band-name" class="band-name">Banda</h2>
+          <small id="modal-band-origin" class="muted"></small>
+        </div>
+        <button id="modal-close" class="btn-icon" type="button" aria-label="Cerrar">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

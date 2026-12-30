@@ -1,0 +1,296 @@
+"""
+Conector de web oficial de la banda (y webs de promotoras):
+1. Comprueba robots.txt antes de descargar (cumplimiento legal).
+2. Busca primero datos estructurados JSON-LD (Schema.org/Event o MusicEvent) -> 0 gasto de IA.
+   Extrae también dirección, coordenadas geo y precios si vienen en offers.
+3. Si no hay JSON-LD, calcula el hash SHA-256 del texto; solo llama a la IA gratis
+   cuando el hash cambia Y detecta palabras clave de gira.
+4. Si la página cambia y contiene carteles/flyers de gira (<img>), aplica OCR multimodal con Gemini.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+from urllib.parse import urljoin
+
+import requests
+from bs4 import BeautifulSoup
+
+from src.ai_router import FreeAIRouter
+from src.quota_manager import QuotaManager
+from src.utils import (
+    USER_AGENT,
+    check_robots_txt,
+    compute_hash,
+    has_tour_keywords,
+    is_excluded,
+    make_event_key,
+    region_matches,
+    utc_now_iso,
+)
+
+POSTER_HINTS = ("tour", "poster", "flyer", "dates", "gira", "shows", "concert", "concierto")
+
+
+def extract_jsonld_events(html: str, band: dict, source_url: str) -> list[dict[str, Any]]:
+    """Extrae conciertos desde etiquetas <script type='application/ld+json'> si existen."""
+    soup = BeautifulSoup(html, "html.parser")
+    events: list[dict[str, Any]] = []
+
+    for script in soup.find_all("script", attrs={"type": "application/ld+json"}):
+        raw = script.string or ""
+        if not raw.strip():
+            continue
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+
+        items = data if isinstance(data, list) else [data]
+        expanded: list[dict] = []
+        for item in items:
+            if isinstance(item, dict) and isinstance(item.get("@graph"), list):
+                expanded.extend(g for g in item["@graph"] if isinstance(g, dict))
+            elif isinstance(item, dict):
+                expanded.append(item)
+
+        for obj in expanded:
+            obj_type = str(obj.get("@type", ""))
+            if "Event" not in obj_type:
+                continue
+
+            start_date = str(obj.get("startDate", ""))
+            if len(start_date) < 10:
+                continue
+            date_local = start_date[:10]
+            time_local = start_date[11:16] if len(start_date) >= 16 and "T" in start_date else None
+
+            loc = obj.get("location") or {}
+            if isinstance(loc, list) and loc:
+                loc = loc[0]
+            venue = loc.get("name") if isinstance(loc, dict) else None
+            addr = loc.get("address", {}) if isinstance(loc, dict) else {}
+            venue_address = None
+            if isinstance(addr, str):
+                city = addr
+                country_code = None
+            elif isinstance(addr, dict):
+                city = addr.get("addressLocality") or addr.get("addressRegion") or "Unknown"
+                country_code = addr.get("addressCountry")
+                if isinstance(country_code, dict):
+                    country_code = country_code.get("name")
+                street = addr.get("streetAddress")
+                postal = addr.get("postalCode")
+                venue_address = ", ".join(str(p).strip() for p in (street, postal) if p and str(p).strip()) or None
+            else:
+                city = "Unknown"
+                country_code = None
+
+            geo = loc.get("geo") if isinstance(loc, dict) else {}
+            if isinstance(geo, list) and geo:
+                geo = geo[0]
+            venue_lat = geo.get("latitude") if isinstance(geo, dict) else None
+            venue_lon = geo.get("longitude") if isinstance(geo, dict) else None
+
+            offers = obj.get("offers")
+            offer_obj = None
+            if isinstance(offers, dict):
+                offer_obj = offers
+            elif isinstance(offers, list) and offers and isinstance(offers[0], dict):
+                offer_obj = offers[0]
+
+            ticket_url = offer_obj.get("url") if offer_obj else None
+            price_min = (offer_obj.get("lowPrice") or offer_obj.get("price")) if offer_obj else None
+            price_max = offer_obj.get("highPrice") if offer_obj else None
+            currency = offer_obj.get("priceCurrency") if offer_obj else None
+
+            events.append({
+                "event_key": make_event_key(band["id"], date_local, str(city)),
+                "band_id": band["id"],
+                "band_name": band["name"],
+                "date_local": date_local,
+                "time_local": time_local,
+                "timezone": None,
+                "venue": venue,
+                "venue_address": venue_address,
+                "venue_lat": venue_lat,
+                "venue_lon": venue_lon,
+                "city": str(city),
+                "country_code": str(country_code).upper()[:2] if country_code else None,
+                "status": "announced",
+                "price_min": price_min,
+                "price_max": price_max,
+                "currency": currency,
+                "ticket_url": ticket_url or obj.get("url"),
+                "source_type": "official_site",
+                "source_url": source_url,
+                "confidence": 0.95,
+                "raw_evidence": f"JSON-LD: {obj.get('name', band['name'])} @ {venue or city}",
+                "first_seen_at": utc_now_iso(),
+                "notified": False,
+            })
+
+    return events
+
+
+def _extract_poster_events(
+    soup: BeautifulSoup,
+    page_url: str,
+    band: dict,
+    watch_regions: list[str],
+    ai_router: FreeAIRouter,
+) -> list[dict[str, Any]]:
+    """Busca carteles de gira en <img> y extrae fechas por OCR multimodal."""
+    poster_events: list[dict[str, Any]] = []
+    checked = 0
+    for img in soup.find_all("img"):
+        if checked >= 2:
+            break
+        src = (img.get("src") or "").strip()
+        alt = (img.get("alt") or "").strip()
+        hint_blob = f"{src} {alt}".lower()
+        if not src or not any(h in hint_blob for h in POSTER_HINTS):
+            continue
+        img_url = urljoin(page_url, src)
+        try:
+            r = requests.get(img_url, headers={"User-Agent": USER_AGENT}, timeout=12)
+            if r.status_code != 200 or len(r.content) > 3_000_000:
+                continue
+            ctype = r.headers.get("Content-Type", "image/jpeg").split(";")[0].strip()
+            if not ctype.startswith("image/"):
+                continue
+            checked += 1
+            ai_items, _ = ai_router.extract_events_from_poster(band["name"], r.content, ctype)
+            for item in ai_items:
+                if not item.get("date_local") or not item.get("city"):
+                    continue
+                cc = item.get("country_code")
+                if not region_matches(cc, watch_regions):
+                    continue
+                poster_events.append({
+                    "event_key": make_event_key(band["id"], item["date_local"], item["city"]),
+                    "band_id": band["id"],
+                    "band_name": band["name"],
+                    "date_local": item["date_local"],
+                    "time_local": item.get("time_local"),
+                    "timezone": item.get("timezone"),
+                    "venue": item.get("venue"),
+                    "venue_address": item.get("venue_address"),
+                    "city": item["city"],
+                    "country_code": cc,
+                    "status": item.get("status", "announced"),
+                    "price_min": item.get("price_min"),
+                    "price_max": item.get("price_max"),
+                    "currency": item.get("currency"),
+                    "ticket_url": item.get("ticket_url") or page_url,
+                    "source_type": "official_site_ocr",
+                    "source_url": img_url,
+                    "confidence": float(item.get("confidence", 0.75)),
+                    "raw_evidence": f"OCR Cartel: {str(item.get('raw_evidence', alt or img_url))[:140]}",
+                    "first_seen_at": utc_now_iso(),
+                    "notified": False,
+                })
+        except Exception:
+            continue
+    return poster_events
+
+
+def check_official_site(
+    band: dict,
+    watch_regions: list[str],
+    state: dict,
+    quota: QuotaManager,
+    ai_router: FreeAIRouter,
+) -> list[dict[str, Any]]:
+    """Revisa la web oficial de la banda y sus rutas de gira (/tour, /shows, /events)."""
+    sources = band.get("sources") or {}
+    base_url = sources.get("official_url")
+    if not base_url:
+        return []
+
+    hints = sources.get("tour_path_hints") or []
+    urls_to_check = [base_url] + [urljoin(base_url.rstrip("/") + "/", h.lstrip("/")) for h in hints]
+    urls_to_check = list(dict.fromkeys(urls_to_check))
+
+    found_events: list[dict[str, Any]] = []
+    page_hashes = state.setdefault("page_hashes", {})
+
+    for url in urls_to_check:
+        if not check_robots_txt(url):
+            continue
+        try:
+            resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=12)
+            if resp.status_code != 200:
+                continue
+        except Exception:
+            continue
+
+        # 1) Intento sin IA: JSON-LD Schema.org/Event
+        jsonld_events = extract_jsonld_events(resp.text, band, url)
+        for ev in jsonld_events:
+            if region_matches(ev.get("country_code"), watch_regions):
+                found_events.append(ev)
+        if jsonld_events:
+            continue
+
+        # 2) Detección de cambios por hash
+        soup = BeautifulSoup(resp.text, "html.parser")
+        visible_text = soup.get_text(separator=" ", strip=True)
+        new_hash = compute_hash(visible_text)
+        old_hash = page_hashes.get(url)
+
+        if new_hash == old_hash:
+            continue
+
+        if is_excluded(visible_text, band.get("exclude_keywords")):
+            page_hashes[url] = new_hash
+            continue
+
+        # 3a) OCR de carteles de gira si hay imágenes relevantes
+        found_events.extend(_extract_poster_events(soup, url, band, watch_regions, ai_router))
+
+        if not has_tour_keywords(visible_text):
+            page_hashes[url] = new_hash
+            continue
+
+        # No marcar la página como procesada si no hubo proveedor disponible: se reintentará.
+        ai_events, _provider = ai_router.extract_events_from_text(
+            band_name=band["name"],
+            raw_text=visible_text,
+            exclude_keywords=band.get("exclude_keywords"),
+        )
+        if _provider is not None:
+            page_hashes[url] = new_hash
+        for item in ai_events:
+            if not item.get("date_local") or not item.get("city"):
+                continue
+            cc = item.get("country_code")
+            if not region_matches(cc, watch_regions):
+                continue
+            found_events.append({
+                "event_key": make_event_key(band["id"], item["date_local"], item["city"]),
+                "band_id": band["id"],
+                "band_name": band["name"],
+                "date_local": item["date_local"],
+                "time_local": item.get("time_local"),
+                "timezone": item.get("timezone"),
+                "venue": item.get("venue"),
+                "venue_address": item.get("venue_address"),
+                "city": item["city"],
+                "country_code": cc,
+                "status": item.get("status", "announced"),
+                "price_min": item.get("price_min"),
+                "price_max": item.get("price_max"),
+                "currency": item.get("currency"),
+                "ticket_url": item.get("ticket_url"),
+                "source_type": "official_site",
+                "source_url": url,
+                "confidence": float(item.get("confidence", 0.75)),
+                "raw_evidence": str(item.get("raw_evidence", ""))[:160],
+                "first_seen_at": utc_now_iso(),
+                "notified": False,
+            })
+
+    quota.mark_checked(band["id"], "official_site")
+    return found_events

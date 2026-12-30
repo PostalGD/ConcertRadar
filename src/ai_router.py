@@ -1,0 +1,283 @@
+"""
+Enrutador de IA 100 % gratis con cadena de respaldo (fallback):
+1. Google AI Studio — gemini-3.5-flash-lite (Principal, soporta texto + OCR de carteles)
+2. Groq (Free Plan) — openai/gpt-oss-120b / qwen/qwen3.8-27b
+3. Groq Audio — whisper-large-v3-turbo (para transcribir vídeos/shorts sin subtítulos)
+4. Cloudflare Workers AI — 10.000 Neurons/día
+5. Mistral API (Free mode)
+6. OpenRouter (:free) — último recurso
+
+Si un proveedor devuelve error 429 (límite alcanzado) o falla, salta automáticamente al siguiente.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+from typing import Any
+
+import requests
+
+ZERO_COST_MODE = True  # Hard stop: no model provider calls, billing surprises or paid fallbacks.
+
+SYSTEM_PROMPT = (
+    "Eres un extractor de fechas de conciertos. Analiza el texto o imagen y devuelve "
+    "ÚNICAMENTE un JSON válido (sin markdown ni texto extra) con una lista de objetos. "
+    "Si NO hay conciertos confirmados o anunciados para esa banda, devuelve []. "
+    "Cada objeto debe tener exactamente estas claves:\n"
+    "- date_local: 'YYYY-MM-DD' (obligatorio)\n"
+    "- time_local: 'HH:MM' o null\n"
+    "- timezone: ej. 'Europe/Madrid' o null\n"
+    "- venue: nombre de la sala/festival o null\n"
+    "- venue_address: dirección postal de la sala si aparece o null\n"
+    "- city: ciudad (obligatorio)\n"
+    "- country_code: código ISO de 2 letras (ej. 'ES', 'DE', 'US') o null\n"
+    "- status: 'announced' | 'cancelled' | 'postponed'\n"
+    "- price_min: número (precio mínimo de entrada) o null\n"
+    "- price_max: número (precio máximo de entrada) o null\n"
+    "- currency: código ISO de moneda (ej. 'EUR', 'USD', 'GBP') o null\n"
+    "- ticket_url: URL de entradas o null\n"
+    "- confidence: número entre 0.0 y 1.0\n"
+    "- raw_evidence: fragmento breve (máx. 160 caracteres) donde aparece el anuncio\n"
+)
+
+
+def _extract_json_array(raw_text: str) -> list[dict[str, Any]]:
+    """Extrae una lista JSON aunque el modelo la haya envuelto en ```json ... ```."""
+    if not raw_text:
+        return []
+    cleaned = raw_text.strip()
+    cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*```$", "", cleaned)
+    try:
+        data = json.loads(cleaned)
+        return data if isinstance(data, list) else []
+    except json.JSONDecodeError:
+        match = re.search(r"\[.*\]", cleaned, flags=re.DOTALL)
+        if match:
+            try:
+                data = json.loads(match.group(0))
+                return data if isinstance(data, list) else []
+            except json.JSONDecodeError:
+                return []
+    return []
+
+
+class FreeAIRouter:
+    """Ejecuta extracción de conciertos probando proveedores gratuitos en cascada."""
+
+    def __init__(self, timeout: int = 25):
+        self.timeout = timeout
+
+    def extract_events_from_text(
+        self,
+        band_name: str,
+        raw_text: str,
+        exclude_keywords: list[str] | None = None,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        """
+        Extrae conciertos desde texto sucio (HTML, RSS, resultados de búsqueda).
+        Devuelve (lista_de_eventos, nombre_del_proveedor_usado).
+        """
+        if not raw_text or not raw_text.strip() or ZERO_COST_MODE:
+            return [], None
+
+        excludes = ", ".join(exclude_keywords or []) or "ninguna"
+        user_prompt = (
+            f"Banda objetivo: {band_name}\n"
+            f"Ignorar si pertenece a bandas homónimas: {excludes}\n\n"
+            f"Contenido a analizar:\n{raw_text[:12000]}"
+        )
+
+        providers = [
+            ("gemini-3.5-flash-lite", self._call_gemini_text),
+            ("groq-gpt-oss-120b", self._call_groq_text),
+            ("cloudflare-workers-ai", self._call_cloudflare_text),
+            ("mistral-free", self._call_mistral_text),
+            ("openrouter-free", self._call_openrouter_text),
+        ]
+
+        for name, fn in providers:
+            try:
+                response_text = fn(user_prompt)
+                if response_text is not None:
+                    events = _extract_json_array(response_text)
+                    return events, name
+            except Exception:
+                continue
+
+        return [], None
+
+    def extract_events_from_poster(
+        self,
+        band_name: str,
+        image_bytes: bytes,
+        mime_type: str = "image/jpeg",
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        """
+        Lee carteles de gira (OCR multimodal) usando gemini-3.5-flash-lite en plan gratis.
+        """
+        api_key = os.getenv("GEMINI_API_KEY")
+        if ZERO_COST_MODE or not api_key or not image_bytes:
+            return [], None
+
+        b64_img = base64.b64encode(image_bytes).decode("ascii")
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"gemini-3.5-flash-lite:generateContent?key={api_key}"
+        )
+        payload = {
+            "contents": [
+                {
+                    "parts": [
+                        {
+                            "text": (
+                                f"{SYSTEM_PROMPT}\n\n"
+                                f"Extrae las fechas de gira de la banda '{band_name}' en este cartel."
+                            )
+                        },
+                        {"inline_data": {"mime_type": mime_type, "data": b64_img}},
+                    ]
+                }
+            ],
+            "generationConfig": {"temperature": 0.1},
+        }
+        try:
+            resp = requests.post(url, json=payload, timeout=self.timeout)
+            if resp.status_code == 200:
+                data = resp.json()
+                text = data["candidates"][0]["content"]["parts"][0]["text"]
+                return _extract_json_array(text), "gemini-3.5-flash-lite-vision"
+        except Exception:
+            pass
+        return [], None
+
+    def transcribe_audio_groq(self, audio_bytes: bytes, filename: str = "clip.mp3") -> str | None:
+        """
+        Transcribe anuncios en vídeo/short sin subtítulos usando Groq whisper-large-v3-turbo.
+        Límites gratis: 10 RPM, 100 RPD, 1.800 s/h y 7.200 s/día.
+        """
+        api_key = os.getenv("GROQ_API_KEY")
+        if ZERO_COST_MODE or not api_key or not audio_bytes:
+            return None
+        try:
+            resp = requests.post(
+                "https://api.groq.com/openai/v1/audio/transcriptions",
+                headers={"Authorization": f"Bearer {api_key}"},
+                files={"file": (filename, audio_bytes)},
+                data={"model": "whisper-large-v3-turbo"},
+                timeout=self.timeout,
+            )
+            if resp.status_code == 200:
+                return resp.json().get("text")
+        except Exception:
+            pass
+        return None
+
+    # --- Implementaciones individuales de proveedores gratis ---
+
+    def _call_gemini_text(self, user_prompt: str) -> str | None:
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            return None
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"gemini-3.5-flash-lite:generateContent?key={api_key}"
+        )
+        payload = {
+            "contents": [{"parts": [{"text": f"{SYSTEM_PROMPT}\n\n{user_prompt}"}]}],
+            "generationConfig": {"temperature": 0.1},
+        }
+        resp = requests.post(url, json=payload, timeout=self.timeout)
+        if resp.status_code == 200:
+            data = resp.json()
+            return data["candidates"][0]["content"]["parts"][0]["text"]
+        return None
+
+    def _call_groq_text(self, user_prompt: str) -> str | None:
+        api_key = os.getenv("GROQ_API_KEY")
+        if not api_key:
+            return None
+        for model in ("openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"):
+            resp = requests.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    "temperature": 0.1,
+                },
+                timeout=self.timeout,
+            )
+            if resp.status_code == 200:
+                return resp.json()["choices"][0]["message"]["content"]
+        return None
+
+    def _call_cloudflare_text(self, user_prompt: str) -> str | None:
+        account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+        token = os.getenv("CLOUDFLARE_API_TOKEN")
+        if not account_id or not token:
+            return None
+        model = "@cf/meta/llama-3.1-8b-instruct-fp8"
+        url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
+        resp = requests.post(
+            url,
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": user_prompt},
+                ]
+            },
+            timeout=self.timeout,
+        )
+        if resp.status_code == 200:
+            return resp.json().get("result", {}).get("response")
+        return None
+
+    def _call_mistral_text(self, user_prompt: str) -> str | None:
+        api_key = os.getenv("MISTRAL_API_KEY")
+        if not api_key:
+            return None
+        resp = requests.post(
+            "https://api.mistral.ai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "model": "mistral-small-latest",
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "temperature": 0.1,
+            },
+            timeout=self.timeout,
+        )
+        if resp.status_code == 200:
+            return resp.json()["choices"][0]["message"]["content"]
+        return None
+
+    def _call_openrouter_text(self, user_prompt: str) -> str | None:
+        api_key = os.getenv("OPENROUTER_API_KEY")
+        if not api_key:
+            return None
+        resp = requests.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "model": "openrouter/free",
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "temperature": 0.1,
+            },
+            timeout=self.timeout,
+        )
+        if resp.status_code == 200:
+            return resp.json()["choices"][0]["message"]["content"]
+        return None

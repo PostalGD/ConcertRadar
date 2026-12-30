@@ -1,0 +1,2350 @@
+{
+  "schema_version": "1.0",
+  "defaults": {
+    "watch_regions": [
+      "GLOBAL"
+    ],
+    "priority_intervals_hours": {
+      "high": 8,
+      "normal": 24,
+      "low": 48
+    },
+    "notify_on_new_event": true,
+    "notify_on_global_fallback": true
+  },
+  "promoters_and_festivals": [
+    {
+      "id": "route-resurrection",
+      "name": "Route Resurrection",
+      "country": "ES",
+      "type": "promoter",
+      "url": null,
+      "rss_url": null
+    },
+    {
+      "id": "madness-live",
+      "name": "Madness Live!",
+      "country": "ES",
+      "type": "promoter",
+      "url": null,
+      "rss_url": null
+    },
+    {
+      "id": "live-nation-es",
+      "name": "Live Nation España",
+      "country": "ES",
+      "type": "promoter",
+      "url": null,
+      "rss_url": null
+    },
+    {
+      "id": "mondosonoro-agenda",
+      "name": "MondoSonoro Agenda",
+      "country": "ES",
+      "type": "agenda",
+      "url": null,
+      "rss_url": null
+    }
+  ],
+  "bands": [
+    {
+      "id": "bring-me-the-horizon",
+      "name": "Bring Me The Horizon",
+      "active": true,
+      "priority": "high",
+      "aliases": [
+        "BMTH"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "metalcore",
+        "alternative rock",
+        "post-hardcore"
+      ],
+      "origin": "Sheffield, UK",
+      "preferred_countries": [
+        "ES",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.bmthofficial.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@bmthofficial",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Bring Me The Horizon\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "bury-me-with-you",
+      "name": "Bury Me With You",
+      "active": true,
+      "priority": "high",
+      "aliases": [],
+      "exclude_keywords": [
+        "Bury Tomorrow"
+      ],
+      "genres": [
+        "post-hardcore",
+        "screamo",
+        "metalcore"
+      ],
+      "origin": "San Diego, US",
+      "preferred_countries": [
+        "ES",
+        "EUROPE",
+        "US"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://burymewithyou.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@burymewithyouofficial",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Bury Me With You\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": "Álbum debut Caskets For Two (oct. 2025)."
+    },
+    {
+      "id": "pierce-the-veil",
+      "name": "Pierce The Veil",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "PTV"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "post-hardcore",
+        "emo",
+        "rock"
+      ],
+      "origin": "San Diego, US",
+      "preferred_countries": [
+        "ES",
+        "US",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://piercetheveil.net",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@piercetheveil",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Pierce The Veil\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "my-chemical-romance",
+      "name": "My Chemical Romance",
+      "active": true,
+      "priority": "high",
+      "aliases": [
+        "MCR"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "emo",
+        "alternative rock",
+        "pop punk"
+      ],
+      "origin": "Newark, US",
+      "preferred_countries": [
+        "ES",
+        "US",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.mychemicalromance.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@mychemicalromance",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"My Chemical Romance\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "panic-at-the-disco",
+      "name": "Panic! At The Disco",
+      "active": false,
+      "priority": "low",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "pop rock",
+        "emo pop",
+        "baroque pop"
+      ],
+      "origin": "Las Vegas, US",
+      "preferred_countries": [
+        "US",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://panicatthedisco.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@panicatthedisco",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Panic! At The Disco\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": "Proyecto disuelto en 2023 (pausado por defecto; reactivable con /resume si hay reunión)."
+    },
+    {
+      "id": "monotypes",
+      "name": "monotypes.",
+      "active": false,
+      "priority": "low",
+      "aliases": [],
+      "exclude_keywords": [
+        "The Monotypes",
+        "Dead Streets"
+      ],
+      "genres": [
+        "alternative rock",
+        "post-hardcore",
+        "indie rock"
+      ],
+      "origin": "Galway, IE",
+      "preferred_countries": [
+        "IE",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": null,
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@monotypesworld96",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"monotypes.\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": "Banda de Galway; anunció concierto de despedida 'farewell concert' (pausada por defecto)."
+    },
+    {
+      "id": "parannoul",
+      "name": "Parannoul",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "파란노을"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "shoegaze",
+        "emo",
+        "noise pop"
+      ],
+      "origin": "Seoul, KR",
+      "preferred_countries": [
+        "KR",
+        "JP",
+        "EUROPE",
+        "US"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://parannoul.bandcamp.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@parannoul2256",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Parannoul\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "ivri",
+      "name": "ivri",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [
+        "Ivri Lider"
+      ],
+      "genres": [
+        "shoegaze",
+        "dream pop",
+        "alternative pop"
+      ],
+      "origin": "Brooklyn, US",
+      "preferred_countries": [
+        "US",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://ivrimusic.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@ivri1",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"ivri\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "a-skylit-drive",
+      "name": "A Skylit Drive",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "post-hardcore",
+        "screamo"
+      ],
+      "origin": "Lodi, US",
+      "preferred_countries": [
+        "US",
+        "LATAM",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://askylitdriveofficial.com",
+        "tour_path_hints": [
+          "/tourdates",
+          "/tour",
+          "/shows"
+        ],
+        "youtube_handle": "@askylitdrive",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"A Skylit Drive\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "arctic-monkeys",
+      "name": "Arctic Monkeys",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "indie rock",
+        "post-punk revival"
+      ],
+      "origin": "Sheffield, UK",
+      "preferred_countries": [
+        "ES",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://arcticmonkeys.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@arcticmonkeys",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Arctic Monkeys\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "basement",
+      "name": "Basement",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [
+        "basement jaxx",
+        "mom's basement"
+      ],
+      "genres": [
+        "emo",
+        "alternative rock",
+        "grunge"
+      ],
+      "origin": "Ipswich, UK",
+      "preferred_countries": [
+        "GB",
+        "ES",
+        "EUROPE",
+        "US"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://basementuk.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@basementuk",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Basement\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "bigbang",
+      "name": "BIGBANG",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "Big Bang",
+        "빅뱅"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "k-pop",
+        "hip-hop",
+        "pop"
+      ],
+      "origin": "Seoul, KR",
+      "preferred_countries": [
+        "KR",
+        "JP",
+        "GB",
+        "FR",
+        "US"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://ygfamily.com/en/artists/bigbang/concert",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@BIGBANG",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"BIGBANG\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": "Gira 20 aniversario 2026-2027 <XX : COSMOS>."
+    },
+    {
+      "id": "j-cole",
+      "name": "J. Cole",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "J Cole"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "hip-hop",
+        "rap"
+      ],
+      "origin": "Fayetteville, US",
+      "preferred_countries": [
+        "US",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.dreamville.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@jcole",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"J. Cole\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "britney-spears",
+      "name": "Britney Spears",
+      "active": false,
+      "priority": "low",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "pop",
+        "dance-pop"
+      ],
+      "origin": "McComb, US",
+      "preferred_countries": [
+        "GB",
+        "AU",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.britneyspears.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@britneyspears",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Britney Spears\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": "Sin gira activa ni planes en EE. UU. (pausada por defecto; reactivable con /resume)."
+    },
+    {
+      "id": "cage-the-elephant",
+      "name": "Cage The Elephant",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "indie rock",
+        "alternative rock"
+      ],
+      "origin": "Bowling Green, US",
+      "preferred_countries": [
+        "US",
+        "ES",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.cagetheelephant.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@cagetheelephant",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Cage The Elephant\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "calvin-harris",
+      "name": "Calvin Harris",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "edm",
+        "electro house",
+        "dance"
+      ],
+      "origin": "Dumfries, UK",
+      "preferred_countries": [
+        "ES",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://calvinharris.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@calvinharris",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Calvin Harris\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "childish-gambino",
+      "name": "Childish Gambino",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "Donald Glover"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "hip-hop",
+        "funk",
+        "r&b"
+      ],
+      "origin": "Stone Mountain, US",
+      "preferred_countries": [
+        "US",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://childishgambino.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@childishgambino",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Childish Gambino\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "daft-punk",
+      "name": "Daft Punk",
+      "active": false,
+      "priority": "low",
+      "aliases": [],
+      "exclude_keywords": [
+        "tribute",
+        "homenaje",
+        "candlelight"
+      ],
+      "genres": [
+        "electronic",
+        "french house"
+      ],
+      "origin": "Paris, FR",
+      "preferred_countries": [
+        "FR",
+        "EUROPE",
+        "GLOBAL"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://daftpunk.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@daftpunk",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Daft Punk\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": "Dúo separado desde 2021 (pausado para evitar falsos positivos de tributos)."
+    },
+    {
+      "id": "deftones",
+      "name": "Deftones",
+      "active": true,
+      "priority": "high",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "alternative metal",
+        "nu metal",
+        "shoegaze"
+      ],
+      "origin": "Sacramento, US",
+      "preferred_countries": [
+        "ES",
+        "US",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.deftones.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@deftones",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Deftones\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "denzel-curry",
+      "name": "Denzel Curry",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "hip-hop",
+        "trap",
+        "hardcore hip-hop"
+      ],
+      "origin": "Carol City, US",
+      "preferred_countries": [
+        "US",
+        "ES",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.denzelcurry.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@denzelcurry",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Denzel Curry\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "joey-badass",
+      "name": "Joey Bada$$",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "Joey Badass"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "hip-hop",
+        "boom bap"
+      ],
+      "origin": "Brooklyn, US",
+      "preferred_countries": [
+        "US",
+        "EUROPE",
+        "GB"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.proera.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@joeybadass",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Joey Bada$$\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "eminem",
+      "name": "Eminem",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "hip-hop",
+        "rap"
+      ],
+      "origin": "Detroit, US",
+      "preferred_countries": [
+        "US",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.eminem.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@eminem",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Eminem\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "fall-out-boy",
+      "name": "Fall Out Boy",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "FOB"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "pop punk",
+        "pop rock",
+        "emo"
+      ],
+      "origin": "Wilmette, US",
+      "preferred_countries": [
+        "US",
+        "ES",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://falloutboy.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@falloutboy",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Fall Out Boy\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "get-scared",
+      "name": "Get Scared",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "post-hardcore",
+        "emo",
+        "alternative rock"
+      ],
+      "origin": "Layton, US",
+      "preferred_countries": [
+        "US",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": null,
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@getscaredband",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Get Scared\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "harenuki",
+      "name": "harenuki",
+      "active": false,
+      "priority": "low",
+      "aliases": [
+        "ハレヌキ"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "j-rock",
+        "math rock",
+        "indie rock"
+      ],
+      "origin": "Japan",
+      "preferred_countries": [
+        "JP",
+        "GLOBAL"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": null,
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@harenuki",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"harenuki\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": "Proyecto sospechoso de música generada por IA sin directos confirmados (pausado por defecto)."
+    },
+    {
+      "id": "haunt-me",
+      "name": "Haunt Me",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "post-punk",
+        "darkwave",
+        "indie rock"
+      ],
+      "origin": "Austin, US",
+      "preferred_countries": [
+        "US",
+        "EUROPE",
+        "ES"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://linktr.ee/HauntMe",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@hauntme_music",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Haunt Me\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "holywatr",
+      "name": "Holywatr",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "metalcore",
+        "alternative rock",
+        "nu metal"
+      ],
+      "origin": "US",
+      "preferred_countries": [
+        "US",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.holywatr.com",
+        "tour_path_hints": [
+          "/pages/home",
+          "/tour",
+          "/pages/tour"
+        ],
+        "youtube_handle": "@holywatr",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Holywatr\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "jack-harlow",
+      "name": "Jack Harlow",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "hip-hop",
+        "pop rap"
+      ],
+      "origin": "Louisville, US",
+      "preferred_countries": [
+        "US",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.jackharlow.us",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@jackharlow",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Jack Harlow\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "jev",
+      "name": "jev.",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [
+        "jevofficial",
+        "Helix Records",
+        "Brooklyn DJ"
+      ],
+      "genres": [
+        "hip-hop",
+        "jazz rap"
+      ],
+      "origin": "Ottawa, CA",
+      "preferred_countries": [
+        "CA",
+        "US",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://thelonerjev.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@thelonerjev",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"jev.\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "jid",
+      "name": "JID",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "J.I.D"
+      ],
+      "exclude_keywords": [
+        "jiddu"
+      ],
+      "genres": [
+        "hip-hop",
+        "trap"
+      ],
+      "origin": "Atlanta, US",
+      "preferred_countries": [
+        "US",
+        "GB",
+        "EUROPE",
+        "ES"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.jidsv.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@JID",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"JID\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "kase-o",
+      "name": "Kase.O",
+      "active": true,
+      "priority": "high",
+      "aliases": [
+        "Kase O",
+        "Kase.O Jazz Magnetism"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "hip-hop",
+        "rap español",
+        "jazz rap"
+      ],
+      "origin": "Zaragoza, ES",
+      "preferred_countries": [
+        "ES",
+        "LATAM",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.kaseoreal.com",
+        "tour_path_hints": [
+          "/tour-completo",
+          "/tour",
+          "/conciertos"
+        ],
+        "youtube_handle": "@KaseOTVOficial",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Kase.O\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": "Gira Camisa de Fuerza 2027 por España y Latinoamérica."
+    },
+    {
+      "id": "linkin-park",
+      "name": "Linkin Park",
+      "active": true,
+      "priority": "high",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "alternative rock",
+        "nu metal",
+        "electronic rock"
+      ],
+      "origin": "Agoura Hills, US",
+      "preferred_countries": [
+        "ES",
+        "EUROPE",
+        "US"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.linkinpark.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@linkinpark",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Linkin Park\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "lupe-fiasco",
+      "name": "Lupe Fiasco",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "hip-hop",
+        "conscious hip-hop"
+      ],
+      "origin": "Chicago, US",
+      "preferred_countries": [
+        "US",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.lupefiasco.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@lupefiasco",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Lupe Fiasco\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "marlon-craft",
+      "name": "Marlon Craft",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "hip-hop",
+        "boom bap"
+      ],
+      "origin": "New York, US",
+      "preferred_countries": [
+        "US",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.marloncraft.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@marloncraft",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Marlon Craft\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "mass-of-the-fermenting-dregs",
+      "name": "MASS OF THE FERMENTING DREGS",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "マスドレ",
+        "Mass of the Fermenting Dreggs"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "post-hardcore",
+        "shoegaze",
+        "math rock",
+        "j-rock"
+      ],
+      "origin": "Kobe, JP",
+      "preferred_countries": [
+        "JP",
+        "ES",
+        "EUROPE",
+        "US"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": null,
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@massofthefermentingdregs",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"MASS OF THE FERMENTING DREGS\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "mick-jenkins",
+      "name": "Mick Jenkins",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "hip-hop",
+        "jazz rap"
+      ],
+      "origin": "Chicago, US",
+      "preferred_countries": [
+        "US",
+        "GB",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.mickjenkins.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@mickjenkins",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Mick Jenkins\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "plastic-tree",
+      "name": "Plastic Tree",
+      "active": true,
+      "priority": "high",
+      "aliases": [
+        "プラスティック トゥリー"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "visual kei",
+        "alternative rock",
+        "post-punk"
+      ],
+      "origin": "Chiba, JP",
+      "preferred_countries": [
+        "JP",
+        "EUROPE",
+        "GLOBAL"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://plastic-tree.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@plastictree_official",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Plastic Tree\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "procrastinacion-1-yo-0",
+      "name": "Procrastinación 1 Yo 0",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "P1Y0"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "emo",
+        "screamo",
+        "post-hardcore"
+      ],
+      "origin": "Lima, PE",
+      "preferred_countries": [
+        "PE",
+        "LATAM",
+        "GLOBAL"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://linktr.ee/p1y0",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@procrastinacion1yo0",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Procrastinación 1 Yo 0\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "robin-callaway",
+      "name": "Robin Callaway",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "shoegaze",
+        "noise rock",
+        "emo"
+      ],
+      "origin": "Georgia, US",
+      "preferred_countries": [
+        "US",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": null,
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@r.bin_callaway",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Robin Callaway\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "red-hot-chili-peppers",
+      "name": "Red Hot Chili Peppers",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "RHCP"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "funk rock",
+        "alternative rock"
+      ],
+      "origin": "Los Angeles, US",
+      "preferred_countries": [
+        "ES",
+        "US",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://redhotchilipeppers.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@RedHotChiliPeppers",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Red Hot Chili Peppers\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "staind",
+      "name": "Staind",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "post-grunge",
+        "alternative metal"
+      ],
+      "origin": "Springfield, US",
+      "preferred_countries": [
+        "US",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.staind.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@staind",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Staind\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "tatsuya-kitani",
+      "name": "Tatsuya Kitani",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "キタニタツヤ"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "j-rock",
+        "j-pop",
+        "alternative rock"
+      ],
+      "origin": "Tokyo, JP",
+      "preferred_countries": [
+        "JP",
+        "GLOBAL"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://tatsuyakitani.com",
+        "tour_path_hints": [
+          "/live",
+          "/news",
+          "/tour"
+        ],
+        "youtube_handle": "@TatsuyaKitani_Official",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Tatsuya Kitani\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "tame-impala",
+      "name": "Tame Impala",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "psychedelic rock",
+        "synth-pop",
+        "indie rock"
+      ],
+      "origin": "Perth, AU",
+      "preferred_countries": [
+        "ES",
+        "AU",
+        "EUROPE",
+        "US"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://official.tameimpala.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@tameimpala",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Tame Impala\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "the-haze",
+      "name": "The Haze",
+      "active": true,
+      "priority": "high",
+      "aliases": [],
+      "exclude_keywords": [
+        "Purple Haze",
+        "Haze rapper",
+        "The Haze UK"
+      ],
+      "genres": [
+        "alternative rock",
+        "grunge"
+      ],
+      "origin": "Cantabria, ES",
+      "preferred_countries": [
+        "ES"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://somosthehaze.carrd.co",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@SomosTheHaze",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"The Haze\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": "Banda cántabra de rock alternativo/grunge (Torrelavega/Santander)."
+    },
+    {
+      "id": "the-long-faces",
+      "name": "The Long Faces",
+      "active": true,
+      "priority": "normal",
+      "aliases": [],
+      "exclude_keywords": [],
+      "genres": [
+        "indie rock",
+        "art rock",
+        "progressive rock"
+      ],
+      "origin": "Canterbury, UK",
+      "preferred_countries": [
+        "GB",
+        "ES",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://thelongfaces.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@thelongfaces4183",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"The Long Faces\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "tokyo-shoegazer",
+      "name": "Tokyo Shoegazer",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "東京酒吐座",
+        "tokyoshoegazer"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "shoegaze",
+        "dream pop",
+        "j-rock"
+      ],
+      "origin": "Tokyo, JP",
+      "preferred_countries": [
+        "JP",
+        "CN",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.tsgz-official.com",
+        "tour_path_hints": [
+          "/shows",
+          "/tour",
+          "/"
+        ],
+        "youtube_handle": "@tokyoshoegazerofficial7380",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Tokyo Shoegazer\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "twenty-one-pilots",
+      "name": "Twenty One Pilots",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "TØP",
+        "21 Pilots"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "alternative hip-hop",
+        "electropop",
+        "alt-rock"
+      ],
+      "origin": "Columbus, US",
+      "preferred_countries": [
+        "ES",
+        "US",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://www.twentyonepilots.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@twentyonepilots",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Twenty One Pilots\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "westside-boogie",
+      "name": "Westside Boogie",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "Boogie"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "hip-hop",
+        "west coast hip-hop"
+      ],
+      "origin": "Compton, US",
+      "preferred_countries": [
+        "US",
+        "EUROPE"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": null,
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@westsideboogie",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Westside Boogie\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "wisp",
+      "name": "Wisp",
+      "active": true,
+      "priority": "high",
+      "aliases": [],
+      "exclude_keywords": [
+        "Wisp gaming",
+        "Will o the Wisp"
+      ],
+      "genres": [
+        "shoegaze",
+        "nu gaze",
+        "alternative rock"
+      ],
+      "origin": "San Francisco, US",
+      "preferred_countries": [
+        "US",
+        "ES",
+        "GB",
+        "EUROPE",
+        "JP"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://musicbywisp.com",
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@musicbywisp",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Wisp\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "yuta-kakizaki",
+      "name": "Yuta Kakizaki",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "kakizaki yuta",
+        "柿崎ユウタ",
+        "Kasasagi"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "vocaloid",
+        "j-pop",
+        "indie pop"
+      ],
+      "origin": "Japan",
+      "preferred_countries": [
+        "JP",
+        "GLOBAL"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": null,
+        "tour_path_hints": [
+          "/tour",
+          "/shows",
+          "/events",
+          "/live"
+        ],
+        "youtube_handle": "@kqdlb",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Yuta Kakizaki\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "yorushika",
+      "name": "Yorushika",
+      "active": true,
+      "priority": "normal",
+      "aliases": [
+        "ヨルシカ"
+      ],
+      "exclude_keywords": [],
+      "genres": [
+        "j-rock",
+        "j-pop",
+        "indie rock"
+      ],
+      "origin": "Tokyo, JP",
+      "preferred_countries": [
+        "JP",
+        "GLOBAL"
+      ],
+      "watch_regions": [
+        "GLOBAL"
+      ],
+      "check_interval_hours": null,
+      "sources": {
+        "official_url": "https://yorushika.com",
+        "tour_path_hints": [
+          "/live",
+          "/news",
+          "/"
+        ],
+        "youtube_handle": "@nbuna",
+        "youtube_channel_id": null,
+        "bluesky_handle": null,
+        "google_alerts_rss": null,
+        "google_news_query": "\"Yorushika\" (tour OR concert OR concierto OR show OR tickets)"
+      },
+      "external_ids": {
+        "musicbrainz_mbid": null,
+        "ticketmaster_attraction_id": null,
+        "jambase_artist_id": null,
+        "setlistfm_mbid": null
+      },
+      "notes": ""
+    }
+  ]
+}
