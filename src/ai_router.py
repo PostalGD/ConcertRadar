@@ -76,13 +76,9 @@ class FreeAIRouter:
         """True only when text extraction is enabled and at least one provider key exists."""
         if ZERO_COST_MODE:
             return False
-        return any(os.getenv(key) for key in (
-            "GEMINI_API_KEY",
-            "GROQ_API_KEY",
-            "CLOUDFLARE_API_TOKEN",
-            "MISTRAL_API_KEY",
-            "OPENROUTER_API_KEY",
-        ))
+        # Groq is the only text provider enabled by this zero-surprise path.
+        # Other credentials must never silently activate a potentially billable provider.
+        return bool(os.getenv("GROQ_API_KEY"))
 
     def extract_events_from_text(
         self,
@@ -105,11 +101,7 @@ class FreeAIRouter:
         )
 
         providers = [
-            ("gemini-3.5-flash-lite", self._call_gemini_text),
-            ("groq-gpt-oss-120b", self._call_groq_text),
-            ("cloudflare-workers-ai", self._call_cloudflare_text),
-            ("mistral-free", self._call_mistral_text),
-            ("openrouter-free", self._call_openrouter_text),
+            ("groq-gpt-oss", self._call_groq_text),
         ]
 
         for name, fn in providers:
@@ -213,7 +205,9 @@ class FreeAIRouter:
         api_key = os.getenv("GROQ_API_KEY")
         if not api_key:
             return None
-        for model in ("openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"):
+        # Both models are documented by Groq. Keep the fallback within the same
+        # provider so credentials for other services cannot trigger paid requests.
+        for model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b"):
             resp = requests.post(
                 "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},
