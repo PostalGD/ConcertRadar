@@ -26,7 +26,7 @@
       "name": "Madness Live!",
       "country": "ES",
       "type": "promoter",
-      "url": null,
+      "url": "https://www.madnesslive.es/es/",
       "rss_url": null
     },
     {
@@ -43,6 +43,102 @@
       "country": "ES",
       "type": "agenda",
       "url": null,
+      "rss_url": null
+    },
+    {
+      "id": "primavera-sound",
+      "name": "Primavera Sound",
+      "country": "ES",
+      "type": "festival",
+      "url": "https://www.primaverasound.com/en",
+      "rss_url": null
+    },
+    {
+      "id": "prk-dreamhaus",
+      "name": "PRK DreamHaus",
+      "country": "DE",
+      "type": "promoter",
+      "url": null,
+      "rss_url": null
+    },
+    {
+      "id": "fkp-scorpio",
+      "name": "FKP Scorpio",
+      "country": "DE",
+      "type": "promoter",
+      "url": "https://fkpscorpio.com/",
+      "rss_url": null
+    },
+    {
+      "id": "act-entertainment",
+      "name": "act Entertainment",
+      "country": "CH",
+      "type": "promoter",
+      "url": null,
+      "rss_url": null
+    },
+    {
+      "id": "gadget-entertainment",
+      "name": "Gadget Entertainment Group",
+      "country": "CH",
+      "type": "promoter",
+      "url": null,
+      "rss_url": null
+    },
+    {
+      "id": "arcadia-live",
+      "name": "Arcadia Live",
+      "country": "AT",
+      "type": "promoter",
+      "url": null,
+      "rss_url": null
+    },
+    {
+      "id": "garorock",
+      "name": "Garorock",
+      "country": "FR",
+      "type": "festival",
+      "url": null,
+      "rss_url": null
+    },
+    {
+      "id": "rock-werchter",
+      "name": "Rock Werchter",
+      "country": "BE",
+      "type": "festival",
+      "url": "https://www.rockwerchter.be/en/",
+      "rss_url": null
+    },
+    {
+      "id": "hellfest",
+      "name": "Hellfest",
+      "country": "FR",
+      "type": "festival",
+      "url": "https://hellfest.fr/en/",
+      "rss_url": null
+    },
+    {
+      "id": "download-festival",
+      "name": "Download Festival",
+      "country": "GB",
+      "type": "festival",
+      "url": "https://downloadfestival.co.uk/",
+      "rss_url": null
+    },
+    {
+      "id": "fuji-rock",
+      "name": "Fuji Rock Festival",
+      "country": "JP",
+      "type": "festival",
+      "url": null,
+      "rss_url": null
+    },
+    {
+      "id": "summer-sonic",
+      "name": "Summer Sonic",
+      "country": "JP",
+      "type": "festival",
+      "url": "https://summersonic.com/",
       "rss_url": null
     }
   ],
