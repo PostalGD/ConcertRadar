@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import feedparser
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -35,3 +36,14 @@ def request_get(url: str, *, timeout: float = 12, headers: dict | None = None, p
     """Perform a GET with an explicit timeout and conservative transient retries."""
     with build_session() as session:
         return session.get(url, timeout=timeout, headers=headers, params=params)
+
+
+def parse_feed_url(url: str, *, timeout: float = 15):
+    """Download an RSS/Atom feed through the shared retrying HTTP client, then parse bytes.
+
+    Raises requests.RequestException for failed HTTP downloads so callers can retain
+    their existing retry/cadence behavior instead of acknowledging unavailable feeds.
+    """
+    response = request_get(url, timeout=timeout)
+    response.raise_for_status()
+    return feedparser.parse(response.content)
