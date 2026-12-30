@@ -163,3 +163,8 @@ Las peticiones HTTP usan reintentos acotados para errores transitorios 5xx. Las 
 Desde la migración de persistencia, Radar mantiene el catálogo editable, el estado de consultas, las cuotas y los eventos en `data/runtime/`. El catálogo versionado `config/bands.json` es únicamente la semilla inicial: no se modifica durante el rastreo ni al procesar comandos de Telegram. Los JSON y calendarios de `web/data/` son artefactos generados localmente y no se versionan. Así, ejecutar el crawler no ensucia la rama ni bloquea los pulls.
 
 En la primera ejecución tras actualizar, si `data/runtime/bands.json` no existe, se crea desde `config/bands.json`. Para conservar datos anteriores, copia antes de actualizar `data/runtime/state.json` y `data/runtime/events.json` a `data/runtime/state.json` y `data/runtime/events.json`, respectivamente, y copia el catálogo editable anterior a `data/runtime/bands.json`. Conserva también los JSON de `web/data/` como respaldo local.
+
+
+## Diagnóstico de fuentes
+
+Cada ejecución registra por artista y conector el estado de la última consulta, su hora, duración, número de eventos coincidentes y error si lo hubo. La PWA muestra las últimas 20 consultas en la pestaña Cuotas. `completed` significa que el conector terminó sin lanzar una excepción; `events_found: 0` significa que no encontró anuncios coincidentes, no que la banda no tenga conciertos. Los conectores que manejan internamente fallos transitorios pueden devolver una lista vacía y mantener el estado como completado; por eso el diagnóstico no equivale a una verificación externa de disponibilidad.
