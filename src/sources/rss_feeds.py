@@ -86,7 +86,7 @@ def _process_rss_url(
     ]
     ai_events, provider = ai_router.extract_events_from_text(
         band_name=band["name"],
-        raw_text="\\n".join(snippets),
+        raw_text="\n".join(snippets),
         exclude_keywords=band.get("exclude_keywords"),
     )
     extraction_succeeded = provider is not None
