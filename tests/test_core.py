@@ -1036,3 +1036,64 @@ def test_rss_downloads_configured_feeds_concurrently(monkeypatch):
         "https://two.example/feed.xml",
     }
     assert quota.checked == [("band", "rss")]
+
+
+
+def test_official_tour_pages_are_fetched_concurrently(monkeypatch):
+    from threading import Barrier, Lock
+    from src.sources import official_site
+
+    barrier = Barrier(2, timeout=2)
+    lock = Lock()
+    fetched = []
+
+    class Response:
+        status_code = 200
+
+        def __init__(self, text):
+            self.text = text
+
+    def fake_get(url, **kwargs):
+        barrier.wait()
+        with lock:
+            fetched.append(url)
+        return Response("<html><body>Artist biography and contact details</body></html>")
+
+    monkeypatch.setattr(official_site, "check_robots_txt", lambda url: True)
+    monkeypatch.setattr(official_site, "request_get", fake_get)
+
+    class DummyAI:
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+        def extract_events_from_poster(self, *args, **kwargs):
+            return [], None
+
+    class DummyQuota:
+        def __init__(self):
+            self.checked = []
+
+        def mark_checked(self, entity_id, source):
+            self.checked.append((entity_id, source))
+
+    band = {
+        "id": "band",
+        "name": "Band",
+        "aliases": [],
+        "exclude_keywords": [],
+        "sources": {
+            "official_url": "https://band.example/",
+            "tour_path_hints": ["/tour"],
+        },
+    }
+    quota = DummyQuota()
+    events = official_site.check_official_site(
+        band, ["GLOBAL"], {}, quota, DummyAI()
+    )
+
+    assert events == []
+    assert set(fetched) == {
+        "https://band.example/",
+        "https://band.example/tour",
+    }
+    assert quota.checked == [("band", "official_site")]
