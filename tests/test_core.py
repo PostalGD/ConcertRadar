@@ -205,12 +205,15 @@ def test_fetch_rss_events_supports_multiple_configured_feeds_and_deduplicates(mo
         },
     }
 
+    class AvailableAI:
+        text_extraction_available = True
+
     events = rss_feeds.fetch_rss_events(
         band,
         ["GLOBAL"],
         {},
         quota,
-        object(),
+        AvailableAI(),
     )
 
     assert events == []
