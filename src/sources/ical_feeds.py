@@ -161,6 +161,7 @@ def fetch_ical_events(
     band: dict,
     watch_regions: list[str],
     state: dict,
+    quota: Any | None = None,
 ) -> list[dict[str, Any]]:
     """Fetch user-configured iCalendar URLs with content hashes and bounded timeouts."""
     sources = band.get("sources") or {}
@@ -170,17 +171,22 @@ def fetch_ical_events(
 
     page_hashes = state.setdefault("page_hashes", {})
     collected: list[dict[str, Any]] = []
-    for raw_url in dict.fromkeys(url for url in urls if isinstance(url, str) and url.strip()):
+    valid_urls = list(dict.fromkeys(url.strip() for url in urls if isinstance(url, str) and url.strip()))
+    successful_fetches = 0
+    attempted_fetches = 0
+    for raw_url in valid_urls:
         url = raw_url.strip()
         parsed_url = urlparse(url)
         if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
             continue
+        attempted_fetches += 1
         try:
             response = requests.get(url, timeout=20, headers={"User-Agent": "RadarConciertosBot/1.0"})
             response.raise_for_status()
             content_hash = compute_hash(response.text)
         except requests.RequestException:
             continue
+        successful_fetches += 1
 
         hash_key = f"ical:{band['id']}:{compute_hash(url)}"
         if page_hashes.get(hash_key) == content_hash:
@@ -190,5 +196,10 @@ def fetch_ical_events(
         # A successfully downloaded and parsed calendar can be acknowledged even
         # when it contains no matching concerts; changed content will be retried.
         page_hashes[hash_key] = content_hash
+
+    # Failed downloads must remain due for retry; don't suppress them for a full
+    # source interval. A successful empty calendar is still a valid check.
+    if quota is not None and attempted_fetches > 0 and successful_fetches == attempted_fetches:
+        quota.mark_checked(band["id"], "ical")
 
     return collected
