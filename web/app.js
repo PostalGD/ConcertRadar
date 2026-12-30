@@ -802,6 +802,8 @@ function renderAIDiagnostics() {
       <div class="quota-head"><strong>Respuestas vacías válidas</strong><span>${Number(ai.empty_responses || 0)}</span></div>
       <div class="quota-head"><strong>Fallos / proveedor no disponible</strong><span>${Number(ai.provider_failures || 0)}</span></div>
       <div class="muted">Proveedores: ${providers.length ? providers.map(([name, count]) => `${escapeHtml(name)} (${Number(count)})`).join(", ") : "ninguno"} · Último: ${escapeHtml(ai.last_provider || "ninguno")}</div>
+      <div class="muted">Último error: ${escapeHtml(ai.last_error || "ninguno")}</div>
+      <div class="muted">Errores por proveedor: ${Object.entries(ai.provider_errors || {}).map(([name, count]) => `${escapeHtml(name)} (${Number(count)})`).join(", ") || "ninguno"}</div>
     </div>
   `;
 }
