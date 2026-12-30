@@ -70,6 +70,17 @@ El workflow está preparado para ejecución programada y manual. Antes de habili
 5. Ampliar fuentes regionales para acercarse al objetivo de cobertura mundial.
 6. Verificar por separado el despliegue y la autenticación de la PWA.
 
+
+## Persistencia y publicación recuperable
+
+Cada ejecución prepara primero los bytes de todos los artefactos y los escribe en temporales ubicados junto a sus destinos. Después registra un journal durable en `data/.publication-journal.json` y reemplaza los destinos mediante `os.replace`.
+
+- El snapshot incluye `data/state.json`, `data/events.json`, `config/bands.json` cuando cambia y los cuatro artefactos de `web/data/`.
+- Si el proceso se interrumpe durante los reemplazos, la siguiente ejecución recupera el journal **antes de leer cualquier JSON** y completa la publicación hacia delante.
+- Si el journal está corrupto o falta tanto un temporal como su destino, el proceso falla de forma cerrada: no borra el journal ni sobrescribe los datos.
+- Los reemplazos individuales son atómicos; el conjunto no es simultáneamente visible durante los milisegundos de publicación. La garantía es recuperación tras interrupción antes de continuar, no atomicidad multiarchivo instantánea para lectores externos de la PWA.
+- No borres manualmente `data/.publication-journal.json` ni los archivos `.stage` mientras exista una recuperación pendiente.
+
 ## Seguridad y datos
 
 No elimines ni reemplaces `data/state.json` o `data/events.json` sin copia de seguridad. Antes de migraciones de esquema, conserva una copia y añade tests de compatibilidad.
