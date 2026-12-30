@@ -1,4 +1,5 @@
 import src.ai_router as ai_router_module
+from src.quota_manager import QuotaManager
 from src.ai_router import FreeAIRouter
 
 
@@ -9,10 +10,10 @@ def test_text_extraction_requires_groq_key_only(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "present")
     monkeypatch.setenv("GEMINI_API_KEY", "present")
 
-    assert FreeAIRouter().text_extraction_available is False
+    assert FreeAIRouter(quota_manager=QuotaManager({})).text_extraction_available is False
 
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
-    assert FreeAIRouter().text_extraction_available is True
+    assert FreeAIRouter(quota_manager=QuotaManager({})).text_extraction_available is True
 
 
 def test_zero_cost_mode_allows_only_explicit_groq_free_exception(monkeypatch):
@@ -22,7 +23,7 @@ def test_zero_cost_mode_allows_only_explicit_groq_free_exception(monkeypatch):
 
     # ZERO_COST_MODE remains the hard stop for paid-risk providers; Groq Free
     # is the sole explicit exception and is independently quota-gated.
-    router = FreeAIRouter()
+    router = FreeAIRouter(quota_manager=QuotaManager({}))
     assert router.text_extraction_available is True
     assert router.extract_events_from_text("Band", "concert announcement") == ([], None)
 
