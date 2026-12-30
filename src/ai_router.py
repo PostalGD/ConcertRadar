@@ -176,51 +176,58 @@ _EVENT_SIGNAL_RE = re.compile(
 
 
 def _select_relevant_text(raw_text: str, max_chars: int) -> str:
-    """Prefer date/event passages across a long page instead of blindly truncating its tail."""
+    """Sample date-bearing passages across a long page instead of truncating at its beginning."""
     if len(raw_text) <= max_chars:
         return raw_text
 
-    windows: list[tuple[int, int, int]] = []
-    for pattern, priority, limit in ((_DATE_SIGNAL_RE, 3, 80), (_EVENT_SIGNAL_RE, 1, 40)):
-        for match in pattern.finditer(raw_text):
-            windows.append((max(0, match.start() - 260), min(len(raw_text), match.end() + 420), priority))
-            if len(windows) >= limit:
-                break
+    matches = list(_DATE_SIGNAL_RE.finditer(raw_text))
+    if matches:
+        # Dates carry stronger evidence than generic tour words. Sample across the
+        # whole page so a long tour table does not lose its later dates.
+        windows = [
+            (max(0, match.start() - 180), min(len(raw_text), match.end() + 320))
+            for match in matches[:160]
+        ]
+    else:
+        windows = [
+            (max(0, match.start() - 220), min(len(raw_text), match.end() + 420))
+            for match in list(_EVENT_SIGNAL_RE.finditer(raw_text))[:40]
+        ]
 
     if not windows:
         half = max_chars // 2
         return raw_text[:half] + "\n[...contenido intermedio omitido...]\n" + raw_text[-half:]
 
-    windows.sort(key=lambda item: item[0])
-    merged: list[tuple[int, int, int]] = []
-    for start, end, priority in windows:
-        if merged and start <= merged[-1][1]:
-            prev_start, prev_end, prev_priority = merged[-1]
-            merged[-1] = (prev_start, max(prev_end, end), max(prev_priority, priority))
-        else:
-            merged.append((start, end, priority))
-
-    intro = raw_text[:min(350, max_chars // 12)]
+    intro = raw_text[:min(250, max_chars // 16)]
     budget = max_chars - len(intro) - 80
-    chosen: list[tuple[int, int, int]] = []
-    used = 0
-    for window in sorted(merged, key=lambda item: (-item[2], item[0])):
-        start, end, _priority = window
-        size = end - start
-        if size <= budget - used:
-            chosen.append(window)
-            used += size
-    chosen.sort(key=lambda item: item[0])
+    slot_count = max(1, budget // 520)
+    if len(windows) > slot_count:
+        if slot_count == 1:
+            selected_windows = [windows[0]]
+        else:
+            indices = {
+                round(index * (len(windows) - 1) / (slot_count - 1))
+                for index in range(slot_count)
+            }
+            selected_windows = [windows[index] for index in sorted(indices)]
+    else:
+        selected_windows = windows
 
     parts = [intro]
-    for start, end, _priority in chosen:
-        parts.append(raw_text[start:end])
-    result = "\n[...fragmentos relevantes de la página...]\n".join(parts)[:max_chars]
-    if len(result) < max_chars and len(raw_text) > result:
-        tail = raw_text[-min(300, max_chars - len(result)):]
-        result = (result + "\n[...final de página...]\n" + tail)[:max_chars]
-    return result
+    used = len(intro)
+    for window_start, window_end in selected_windows:
+        snippet = raw_text[window_start:window_end]
+        separator = "\n[...fragmento de evento...]\n"
+        if used + len(separator) + len(snippet) > max_chars - 80:
+            continue
+        parts.extend((separator, snippet))
+        used += len(separator) + len(snippet)
 
+    result = "".join(parts)
+    tail = raw_text[-min(300, max(0, max_chars - len(result) - 40)):]
+    if tail:
+        result += "\n[...final de página...]\n" + tail
+    return result[:max_chars]
 
 class FreeAIRouter:
     """Ejecuta extracción de conciertos probando proveedores gratuitos en cascada."""
