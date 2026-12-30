@@ -1223,3 +1223,27 @@ def test_official_site_retries_when_one_tour_page_fails(monkeypatch):
     assert state["_official_site_scan_incomplete"] is True
     assert quota.checked == []
 
+def test_run_source_records_partial_status_and_preserves_last_success():
+    from src.main import _run_source
+
+    state = {
+        "_venues_scan_incomplete": True,
+        "source_health": {
+            "global": {
+                "venues": {
+                    "last_success_at": "2026-12-29T12:00:00+00:00"
+                }
+            }
+        },
+    }
+
+    result = _run_source(
+        "Venues", lambda: [], False, state, "global", "venues"
+    )
+
+    record = state["source_health"]["global"]["venues"]
+    assert result == []
+    assert record["status"] == "partial"
+    assert record["last_success_at"] == "2026-12-29T12:00:00+00:00"
+    assert "endpoints failed" in record["last_error"]
+
