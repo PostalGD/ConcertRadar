@@ -218,6 +218,7 @@ def check_promoters_and_festivals(
         return []
 
     collected: list[dict[str, Any]] = []
+    blocked_urls: list[str] = []
     state["_promoters_scan_incomplete"] = False
 
     total_promoters = len(promoters)
@@ -441,4 +442,5 @@ def check_promoters_and_festivals(
                 flush=True,
             )
 
+    state["_promoters_scan_blocked_urls"] = blocked_urls
     return collected
