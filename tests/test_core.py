@@ -1092,3 +1092,36 @@ def test_official_tour_pages_are_fetched_concurrently(monkeypatch):
         "https://band.example/tour",
     }
     assert quota.checked == [("band", "official_site")]
+
+
+def test_run_source_persists_completed_empty_result(monkeypatch):
+    from src.main import _run_source
+
+    state = {}
+    result = _run_source("RSS", lambda: [], False, state, "band", "rss")
+
+    assert result == []
+    record = state["source_health"]["band"]["rss"]
+    assert record["status"] == "completed"
+    assert record["events_found"] == 0
+    assert record["last_attempt_at"]
+    assert record["last_success_at"]
+    assert record["last_error"] is None
+
+
+def test_run_source_persists_error_without_swallowing_exception():
+    import pytest
+    from src.main import _run_source
+
+    state = {}
+
+    def fail():
+        raise TimeoutError("feed timed out")
+
+    with pytest.raises(TimeoutError, match="feed timed out"):
+        _run_source("RSS", fail, False, state, "band", "rss")
+
+    record = state["source_health"]["band"]["rss"]
+    assert record["status"] == "error"
+    assert record["last_error"] == "TimeoutError: feed timed out"
+    assert record["last_attempt_at"]
