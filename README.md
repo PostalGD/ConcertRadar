@@ -89,3 +89,16 @@ Cada ejecución prepara primero los bytes de todos los artefactos y los escribe 
 ## Seguridad y datos
 
 No elimines ni reemplaces `data/state.json` o `data/events.json` sin copia de seguridad. Antes de migraciones de esquema, conserva una copia y añade tests de compatibilidad.
+
+
+## Validación de calidad de eventos
+
+Antes de fusionar resultados nuevos con el histórico, `src/event_validation.py` aplica una validación estructural conservadora:
+
+- Rechaza registros sin banda, ciudad o fecha ISO válida (incluidas fechas imposibles).
+- Normaliza espacios, países conocidos y claves de evento; los países desconocidos quedan sin código en vez de adivinarse.
+- Descarta campos opcionales malformados (hora, URLs, coordenadas y precios) sin perder un concierto que sí tiene identidad, fecha y ciudad válidas.
+- Limita la confianza al intervalo 0–1 y normaliza estados desconocidos a `announced`.
+- Devuelve contadores por motivo de rechazo en el resumen de cada ejecución.
+
+Esta capa comprueba consistencia estructural; no demuestra que un concierto exista ni corrige contradicciones semánticas entre fuentes. Los eventos históricos ya guardados no se eliminan ni se reescriben por esta validación.
