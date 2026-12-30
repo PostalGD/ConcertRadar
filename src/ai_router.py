@@ -56,25 +56,31 @@ SYSTEM_PROMPT = (
 )
 
 
-def _extract_json_array(raw_text: str) -> list[dict[str, Any]]:
-    """Extrae una lista JSON aunque el modelo la haya envuelto en ```json ... ```."""
+def _parse_json_array(raw_text: str) -> tuple[list[dict[str, Any]], bool]:
+    """Parse a model response and distinguish valid empty results from malformed JSON."""
     if not raw_text:
-        return []
+        return [], False
     cleaned = raw_text.strip()
     cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"\s*```$", "", cleaned)
-    try:
-        data = json.loads(cleaned)
-        return data if isinstance(data, list) else []
-    except json.JSONDecodeError:
-        match = re.search(r"\[.*\]", cleaned, flags=re.DOTALL)
-        if match:
-            try:
-                data = json.loads(match.group(0))
-                return data if isinstance(data, list) else []
-            except json.JSONDecodeError:
-                return []
-    return []
+    candidates = [cleaned]
+    match = re.search(r"\[.*\]", cleaned, flags=re.DOTALL)
+    if match and match.group(0) != cleaned:
+        candidates.append(match.group(0))
+    for candidate in candidates:
+        try:
+            data = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, list) and all(isinstance(item, dict) for item in data):
+            return data, True
+    return [], False
+
+
+def _extract_json_array(raw_text: str) -> list[dict[str, Any]]:
+    """Extrae una lista JSON aunque el modelo la haya envuelto en markdown."""
+    events, valid = _parse_json_array(raw_text)
+    return events if valid else []
 
 
 class FreeAIRouter:
@@ -150,8 +156,11 @@ class FreeAIRouter:
             try:
                 response_text = fn(user_prompt)
                 if response_text is not None:
-                    events = _extract_json_array(response_text)
-                    return events, name
+                    events, valid_response = _parse_json_array(response_text)
+                    if valid_response:
+                        return events, name
+                    # A malformed response is a provider failure, not a valid
+                    # "no concerts" result. Continue to the next free provider.
             except Exception:
                 continue
 
