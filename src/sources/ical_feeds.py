@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import requests
+from src.http_client import request_get
 
 from src.utils import (
     compute_hash,
@@ -181,7 +182,7 @@ def fetch_ical_events(
             continue
         attempted_fetches += 1
         try:
-            response = requests.get(url, timeout=20, headers={"User-Agent": "RadarConciertosBot/1.0"})
+            response = request_get(url, timeout=20, headers={"User-Agent": "RadarConciertosBot/1.0"})
             response.raise_for_status()
             content_hash = compute_hash(response.text)
         except requests.RequestException:
