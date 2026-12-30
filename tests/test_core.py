@@ -975,3 +975,13 @@ def test_google_news_locale_rotation_covers_seven_regions_deterministically():
     assert _google_news_locale_for_band("band-a", day_number=42) != _google_news_locale_for_band(
         "band-b", day_number=42
     )
+
+
+
+def test_tour_keyword_detection_supports_non_english_announcements():
+    from src.utils import has_tour_keywords
+
+    assert has_tour_keywords("Die Band kündigt ein Konzert in Berlin an")
+    assert has_tour_keywords("東京公演の日程が発表されました")
+    assert has_tour_keywords("월드 투어 일정 공개")
+    assert has_tour_keywords("Annonce de tournée européenne")
