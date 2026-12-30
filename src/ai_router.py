@@ -147,6 +147,8 @@ class FreeAIRouter:
         self._last_groq_request_at: float | None = None
         self._last_gemini_request_at: float | None = None
         self._last_cloudflare_request_at: float | None = None
+        self._gemini_cooldown_until = 0.0
+        self._cloudflare_cooldown_until = 0.0
         self._ollama_probe_at: float | None = None
         self._ollama_is_available = False
         self._ollama_cooldown_until = 0.0
@@ -265,9 +267,10 @@ class FreeAIRouter:
         # Local inference first, then opt-in free-tier cloud fallbacks.
         # Groq remains last because its shared free quota is deliberately small.
         providers = [("ollama-qwen3-4b", self._call_ollama_text)]
-        if GEMINI_FREE_TIER_ENABLED and os.getenv("GEMINI_API_KEY") and self.quota_manager is not None and self.quota_manager.can_use("gemini"):
+        import time
+        if GEMINI_FREE_TIER_ENABLED and os.getenv("GEMINI_API_KEY") and self.quota_manager is not None and self.quota_manager.can_use("gemini") and time.monotonic() >= self._gemini_cooldown_until:
             providers.append(("gemini-flash-lite", self._call_gemini_text))
-        if CLOUDFLARE_FREE_TIER_ENABLED and os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN") and self.quota_manager is not None and self.quota_manager.can_use("cloudflare"):
+        if CLOUDFLARE_FREE_TIER_ENABLED and os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN") and self.quota_manager is not None and self.quota_manager.can_use("cloudflare") and time.monotonic() >= self._cloudflare_cooldown_until:
             providers.append(("cloudflare-glm-4.7-flash", self._call_cloudflare_text))
         if GROQ_FREE_TIER_ENABLED and os.getenv("GROQ_API_KEY") and self.quota_manager is not None and self.quota_manager.can_use("groq"):
             providers.append(("groq-gpt-oss", self._call_groq_text))
@@ -287,7 +290,10 @@ class FreeAIRouter:
                         # A small local model's empty result is not conclusive.
                         # Give one configured cloud model a second opinion, but do
                         # not cascade through every provider after a valid empty result.
-                        if name == "ollama-qwen3-4b" and len(providers) > 1:
+                        if name == "ollama-qwen3-4b" and any(
+                            provider_name in {"gemini-flash-lite", "cloudflare-glm-4.7-flash"}
+                            for provider_name, _provider_fn in providers[1:]
+                        ):
                             continue
                         return [], name
                     # A malformed response is a provider failure, not a valid
@@ -432,22 +438,72 @@ class FreeAIRouter:
             return None
 
     def _call_gemini_text(self, user_prompt: str) -> str | None:
+        """Use Gemini only when explicitly enabled for a free-tier project."""
         api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
+        if not GEMINI_FREE_TIER_ENABLED:
+            self._diagnostics["last_gemini_error"] = "Gemini free-tier provider is disabled"
             return None
+        if not api_key or self.quota_manager is None:
+            self._diagnostics["last_gemini_error"] = "GEMINI_API_KEY or quota manager is missing"
+            return None
+        if not self.quota_manager.can_use("gemini"):
+            self._diagnostics["last_gemini_error"] = "local daily free-tier request cap reached"
+            return None
+
+        import time
+        if self._last_gemini_request_at is not None:
+            remaining = GEMINI_MIN_REQUEST_INTERVAL_SECONDS - (time.monotonic() - self._last_gemini_request_at)
+            if remaining > 0:
+                time.sleep(remaining)
+        if not self.quota_manager.can_use("gemini"):
+            self._diagnostics["last_gemini_error"] = "local daily free-tier request cap reached while pacing"
+            return None
+
+        self.quota_manager.record_usage("gemini")
+        if self.persist_quota is not None:
+            self.persist_quota()
+        self._last_gemini_request_at = time.monotonic()
+
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"gemini-3.5-flash-lite:generateContent?key={api_key}"
+            f"{GEMINI_MODEL}:generateContent"
         )
         payload = {
-            "contents": [{"parts": [{"text": f"{SYSTEM_PROMPT}\n\n{user_prompt}"}]}],
-            "generationConfig": {"temperature": 0.1},
+            "contents": [{"parts": [{"text": f"{SYSTEM_PROMPT}\n\n{user_prompt[:GEMINI_MAX_INPUT_CHARS]}"}]}],
+            "generationConfig": {
+                "temperature": 0.1,
+                "responseMimeType": "application/json",
+                "maxOutputTokens": GEMINI_MAX_COMPLETION_TOKENS,
+            },
         }
-        resp = requests.post(url, json=payload, timeout=self.timeout)
-        if resp.status_code == 200:
+        try:
+            resp = requests.post(
+                url,
+                headers={"x-goog-api-key": api_key},
+                json=payload,
+                timeout=self.timeout,
+            )
+            if resp.status_code != 200:
+                self._diagnostics["last_gemini_error"] = f"HTTP {resp.status_code}: {str(resp.text)[:140]}"
+                if resp.status_code in {429, 500, 502, 503, 504}:
+                    self._gemini_cooldown_until = time.monotonic() + 300
+                return None
             data = resp.json()
-            return data["candidates"][0]["content"]["parts"][0]["text"]
-        return None
+            candidate = (data.get("candidates") or [{}])[0]
+            if candidate.get("finishReason") == "MAX_TOKENS":
+                self._diagnostics["last_gemini_error"] = "response truncated at max output tokens"
+                return None
+            parts = (candidate.get("content") or {}).get("parts") or []
+            content = next((part.get("text") for part in parts if isinstance(part.get("text"), str)), None)
+            if content and content.strip():
+                self._diagnostics["last_gemini_error"] = None
+                return content
+            self._diagnostics["last_gemini_error"] = "API returned empty candidate content"
+            return None
+        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+            self._diagnostics["last_gemini_error"] = f"{type(exc).__name__}: {str(exc)[:140]}"
+            self._gemini_cooldown_until = time.monotonic() + 300
+            return None
 
     def _call_groq_text(self, user_prompt: str) -> str | None:
         api_key = os.getenv("GROQ_API_KEY")
@@ -522,26 +578,73 @@ class FreeAIRouter:
         return None
 
     def _call_cloudflare_text(self, user_prompt: str) -> str | None:
+        """Use Workers AI with a conservative local cap sized for its free allocation."""
         account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
         token = os.getenv("CLOUDFLARE_API_TOKEN")
-        if not account_id or not token:
+        if not CLOUDFLARE_FREE_TIER_ENABLED:
+            self._diagnostics["last_cloudflare_error"] = "Cloudflare free-tier provider is disabled"
             return None
-        model = "@cf/meta/llama-3.1-8b-instruct-fp8"
-        url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
-        resp = requests.post(
-            url,
-            headers={"Authorization": f"Bearer {token}"},
-            json={
-                "messages": [
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": user_prompt},
-                ]
-            },
-            timeout=self.timeout,
+        if not account_id or not token or self.quota_manager is None:
+            self._diagnostics["last_cloudflare_error"] = "Cloudflare credentials or quota manager are missing"
+            return None
+        if not self.quota_manager.can_use("cloudflare"):
+            self._diagnostics["last_cloudflare_error"] = "local daily free-tier request cap reached"
+            return None
+
+        import time
+        if self._last_cloudflare_request_at is not None:
+            remaining = CLOUDFLARE_MIN_REQUEST_INTERVAL_SECONDS - (time.monotonic() - self._last_cloudflare_request_at)
+            if remaining > 0:
+                time.sleep(remaining)
+        if not self.quota_manager.can_use("cloudflare"):
+            self._diagnostics["last_cloudflare_error"] = "local daily free-tier request cap reached while pacing"
+            return None
+
+        self.quota_manager.record_usage("cloudflare")
+        if self.persist_quota is not None:
+            self.persist_quota()
+        self._last_cloudflare_request_at = time.monotonic()
+
+        url = (
+            f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/"
+            f"{CLOUDFLARE_MODEL}"
         )
-        if resp.status_code == 200:
-            return resp.json().get("result", {}).get("response")
-        return None
+        try:
+            resp = requests.post(
+                url,
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "messages": [
+                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {"role": "user", "content": user_prompt[:CLOUDFLARE_MAX_INPUT_CHARS]},
+                    ],
+                    "temperature": 0.1,
+                    "max_completion_tokens": CLOUDFLARE_MAX_COMPLETION_TOKENS,
+                    "stream": False,
+                },
+                timeout=self.timeout,
+            )
+            if resp.status_code != 200:
+                self._diagnostics["last_cloudflare_error"] = f"HTTP {resp.status_code}: {str(resp.text)[:140]}"
+                if resp.status_code in {429, 500, 502, 503, 504}:
+                    self._cloudflare_cooldown_until = time.monotonic() + 120
+                return None
+            data = resp.json()
+            result = data.get("result") or {}
+            content = result.get("response")
+            if not content:
+                choices = result.get("choices") or data.get("choices") or []
+                if choices:
+                    content = (choices[0].get("message") or {}).get("content")
+            if isinstance(content, str) and content.strip():
+                self._diagnostics["last_cloudflare_error"] = None
+                return content
+            self._diagnostics["last_cloudflare_error"] = "API returned empty response content"
+            return None
+        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+            self._diagnostics["last_cloudflare_error"] = f"{type(exc).__name__}: {str(exc)[:140]}"
+            self._cloudflare_cooldown_until = time.monotonic() + 120
+            return None
 
     def _call_mistral_text(self, user_prompt: str) -> str | None:
         api_key = os.getenv("MISTRAL_API_KEY")
