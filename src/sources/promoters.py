@@ -12,7 +12,7 @@ from typing import Any
 from urllib.parse import quote_plus, urljoin, urlparse
 
 import feedparser
-import requests
+from src.http_client import request_get
 from bs4 import BeautifulSoup
 
 from src.ai_router import FreeAIRouter
@@ -294,7 +294,7 @@ def check_promoters_and_festivals(
         # 2. Si tiene web oficial configurada, revisar respetando robots.txt + hash
         if site_url and check_robots_txt(site_url):
             try:
-                resp = requests.get(site_url, headers={"User-Agent": USER_AGENT}, timeout=15)
+                resp = request_get(site_url, headers={"User-Agent": USER_AGENT}, timeout=15)
                 if resp.status_code == 200:
                     soup = BeautifulSoup(resp.text, "html.parser")
                     # Discover RSS/Atom only when the official page advertises it.
