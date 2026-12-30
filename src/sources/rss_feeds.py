@@ -173,13 +173,28 @@ def fetch_rss_events(
     sources = band.get("sources") or {}
     events: list[dict[str, Any]] = []
 
+    # User-configured feeds let each band subscribe to regional promoters,
+    # venues and festival agendas without adding provider-specific code.
+    feed_urls: list[str] = []
     alerts_rss = sources.get("google_alerts_rss")
-    if alerts_rss:
-        events.extend(_process_rss_url(alerts_rss, band, watch_regions, state, ai_router))
+    if isinstance(alerts_rss, str) and alerts_rss.strip():
+        feed_urls.append(alerts_rss.strip())
+
+    configured_feeds = sources.get("rss_feeds") or []
+    if isinstance(configured_feeds, list):
+        feed_urls.extend(
+            url.strip()
+            for url in configured_feeds
+            if isinstance(url, str) and url.strip()
+        )
 
     news_query = sources.get("google_news_query") or f'"{band["name"]}" (tour OR concert OR concierto)'
     news_rss = f"https://news.google.com/rss/search?q={quote_plus(news_query)}&hl=es&gl=ES&ceid=ES:es"
-    events.extend(_process_rss_url(news_rss, band, watch_regions, state, ai_router))
+    feed_urls.append(news_rss)
+
+    # Preserve order while avoiding duplicate requests for repeated URLs.
+    for rss_url in dict.fromkeys(feed_urls):
+        events.extend(_process_rss_url(rss_url, band, watch_regions, state, ai_router))
 
     quota.mark_checked(band["id"], "rss")
     return events
