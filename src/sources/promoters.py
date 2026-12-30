@@ -15,6 +15,8 @@ import feedparser
 from src.http_client import request_get
 from bs4 import BeautifulSoup
 
+from src.http_client import parse_feed_url
+
 from src.ai_router import FreeAIRouter
 from src.quota_manager import QuotaManager
 from src.utils import (
@@ -227,7 +229,7 @@ def check_promoters_and_festivals(
         # 1. Si tiene RSS propio o si no tiene URL, usar Google News RSS cruzando promotora + banda
         if rss_url:
             try:
-                feed = feedparser.parse(rss_url)
+                feed = parse_feed_url(rss_url)
                 for entry in (feed.entries or [])[:25]:
                     title = entry.get("title", "")
                     summary = entry.get("summary", "")
@@ -304,7 +306,7 @@ def check_promoters_and_festivals(
                         if not check_robots_txt(discovered_url):
                             continue
                         try:
-                            feed = feedparser.parse(discovered_url)
+                            feed = parse_feed_url(discovered_url)
                             for entry in (feed.entries or [])[:25]:
                                 title = entry.get("title", "")
                                 summary = entry.get("summary", "")
@@ -407,7 +409,7 @@ def check_promoters_and_festivals(
                 query = f'"{prom_name}" "{band["name"]}"'
                 gn_url = f"https://news.google.com/rss/search?q={quote_plus(query)}&hl=es&gl=ES&ceid=ES:es"
                 try:
-                    feed = feedparser.parse(gn_url)
+                    feed = parse_feed_url(gn_url)
                     for entry in (feed.entries or [])[:5]:
                         title = entry.get("title", "")
                         summary = entry.get("summary", "")
