@@ -279,7 +279,11 @@ def _run_source(
         elapsed = time.perf_counter() - started
         if state is not None and entity_id and source_id:
             record = state.setdefault("source_health", {}).setdefault(entity_id, {}).setdefault(source_id, {})
-            failures = max(0, int(record.get("failure_count", 0) or 0)) + 1
+            try:
+                previous_failures = max(0, int(record.get("failure_count", 0) or 0))
+            except (TypeError, ValueError):
+                previous_failures = 0
+            failures = previous_failures + 1
             record.update({
                 "status": "error", "last_attempt_at": attempted_at,
                 "failure_count": failures,
@@ -316,7 +320,10 @@ def _run_source(
 
     if state is not None and entity_id and source_id:
         record = state.setdefault("source_health", {}).setdefault(entity_id, {}).setdefault(source_id, {})
-        failures = max(0, int(record.get("failure_count", 0) or 0))
+        try:
+            failures = max(0, int(record.get("failure_count", 0) or 0))
+        except (TypeError, ValueError):
+            failures = 0
         if partial:
             failures += 1
         else:
@@ -413,6 +420,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             print(f"[2/5] Banda {index}/{len(bands)}: {band.get('name', band_id)}", flush=True)
         watch_regions = resolve_band_regions(band, defaults)
         interval_h = resolve_band_interval_hours(band, defaults)
+        band_sources = band.get("sources") or {}
 
         # Resolver MusicBrainz MBID una sola vez si falta
         ext_ids = band.setdefault("external_ids", {})
@@ -433,7 +441,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
         # Las marcas last_checked heredadas no incluyen evidencia de ejecucion.
         # Si hay URL oficial pero falta source_health, hacemos una primera pasada
         # instrumentada; despues vuelve a aplicarse la cadencia normal.
-        official_url = (band.get("sources") or {}).get("official_url")
+        official_url = band_sources.get("official_url")
         official_health = (state.get("source_health") or {}).get(band_id, {}).get("official_site")
         official_needs_audited_scan = bool(official_url) and not isinstance(official_health, dict)
         if official_needs_audited_scan or _source_is_due(quota, band_id, "official_site", interval_h, force):
@@ -452,7 +460,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             ))
 
         # Explicitly configured iCalendar calendars are free and parsed locally.
-        if _source_is_due(quota, band_id, "ical", interval_h, force):
+        if band_sources.get("ical_feeds") and _source_is_due(quota, band_id, "ical", interval_h, force):
             collected_events.extend(_run_source(
                 "iCalendar",
                 lambda: fetch_ical_events(band, watch_regions, state, quota),
@@ -460,14 +468,14 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             ))
 
         # Public YouTube Atom feeds require no API key or Data API quota.
-        if _source_is_due(quota, band_id, "youtube_rss", interval_h, force):
+        if (band_sources.get("youtube_channel_id") or band_sources.get("youtube_handle")) and _source_is_due(quota, band_id, "youtube_rss", interval_h, force):
             collected_events.extend(_run_source(
                 "YouTube RSS",
                 lambda: fetch_youtube_rss_events(band, watch_regions, state, quota, ai_router),
                 progress, state, band_id, "youtube_rss",
             ))
 
-        if _source_is_due(quota, band_id, "bluesky", interval_h, force):
+        if band_sources.get("bluesky_handle") and _source_is_due(quota, band_id, "bluesky", interval_h, force):
             collected_events.extend(_run_source(
                 "Bluesky",
                 lambda: fetch_bluesky_events(band, watch_regions, state, quota, ai_router),
@@ -476,7 +484,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
 
         # Optional official APIs with published no-cost quotas. They remain
         # dormant until the user supplies their keys; hard local limits apply.
-        if os.getenv("YOUTUBE_API_KEY") and _source_is_due(quota, band_id, "youtube", interval_h, force):
+        if os.getenv("YOUTUBE_API_KEY") and (band_sources.get("youtube_channel_id") or band_sources.get("youtube_handle")) and _source_is_due(quota, band_id, "youtube", interval_h, force):
             collected_events.extend(_run_source(
                 "YouTube Data API",
                 lambda: fetch_youtube_events(band, watch_regions, state, quota, ai_router),
