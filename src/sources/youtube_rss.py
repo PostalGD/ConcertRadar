@@ -67,7 +67,7 @@ def _resolve_channel_id(band: dict, state: dict) -> str | None:
     channel_id = parser.channel_id
     if not channel_id:
         canonical = re.search(
-            r"https://www\.youtube\\.com/channel/(UC[A-Za-z0-9_-]{22})",
+            r"https://www\.youtube\.com/channel/(UC[A-Za-z0-9_-]{22})",
             response.text or "",
         )
         channel_id = canonical.group(1) if canonical else None
@@ -102,7 +102,7 @@ def fetch_youtube_rss_events(
     for entry in (feed.entries or [])[:15]:
         title = str(entry.get("title") or "")
         description = str(entry.get("media_description") or entry.get("summary") or "")
-        text = f"{title}\\n{description}"
+        text = f"{title}\n{description}"
         if is_excluded(text, band.get("exclude_keywords")) or not has_tour_keywords(text):
             continue
         video_id = str(entry.get("yt_videoid") or "")
@@ -117,7 +117,7 @@ def fetch_youtube_rss_events(
 
     snippets = [f"- {title} ({link}): {description}" for title, description, link, _ in pending]
     extracted, provider = ai_router.extract_events_from_text(
-        band_name=band["name"], raw_text="\\n".join(snippets),
+        band_name=band["name"], raw_text="\n".join(snippets),
         exclude_keywords=band.get("exclude_keywords"),
     )
     if provider is None:
