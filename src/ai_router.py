@@ -102,7 +102,16 @@ class FreeAIRouter:
             "provider_failures": 0,
             "providers": {},
             "last_provider": None,
+            "last_error": None,
+            "provider_errors": {},
         }
+
+    def _record_provider_error(self, provider: str, reason: str) -> None:
+        """Keep a short, secret-free explanation of the latest provider failure."""
+        safe_reason = str(reason).replace("\\n", " ")[:200]
+        self._diagnostics["last_error"] = f"{provider}: {safe_reason}"
+        errors = self._diagnostics["provider_errors"]
+        errors[provider] = errors.get(provider, 0) + 1
 
     def get_diagnostics(self) -> dict[str, Any]:
         """Return a JSON-safe snapshot of extraction activity for crawler health."""
@@ -192,8 +201,17 @@ class FreeAIRouter:
                     # A malformed response is a provider failure, not a valid
                     # "no concerts" result. Continue to the next free provider.
                     self._diagnostics["provider_failures"] += 1
-            except Exception:
+                    self._record_provider_error(name, f"invalid JSON response: {response_text[:120]}")
+                else:
+                    self._diagnostics["provider_failures"] += 1
+                    if name == "ollama-qwen3-4b":
+                        reason = self._diagnostics.get("last_ollama_error") or "no response returned"
+                    else:
+                        reason = "no response returned (quota, key or HTTP failure)"
+                    self._record_provider_error(name, reason)
+            except Exception as exc:
                 self._diagnostics["provider_failures"] += 1
+                self._record_provider_error(name, f"{type(exc).__name__}: {exc}")
                 continue
 
         self._diagnostics["provider_failures"] += 1
@@ -296,15 +314,21 @@ class FreeAIRouter:
             )
             if response.status_code != 200:
                 import time
+                self._diagnostics["last_ollama_error"] = f"HTTP {response.status_code}: {response.text[:160]}"
                 self._ollama_cooldown_until = time.monotonic() + OLLAMA_FAILURE_COOLDOWN_SECONDS
                 self._ollama_probe_at = None
                 return None
             data = response.json()
             message = data.get("message") or {}
             content = message.get("content")
-            return content if isinstance(content, str) and content.strip() else None
-        except (requests.RequestException, ValueError, TypeError):
+            if isinstance(content, str) and content.strip():
+                self._diagnostics["last_ollama_error"] = None
+                return content
+            self._diagnostics["last_ollama_error"] = f"empty chat content; response keys={list(data)[:8]}"
+            return None
+        except (requests.RequestException, ValueError, TypeError) as exc:
             import time
+            self._diagnostics["last_ollama_error"] = f"{type(exc).__name__}: {exc}"
             self._ollama_cooldown_until = time.monotonic() + OLLAMA_FAILURE_COOLDOWN_SECONDS
             self._ollama_probe_at = None
             return None
@@ -335,6 +359,7 @@ class FreeAIRouter:
         # Check quota BEFORE pacing: once the daily budget is exhausted,
         # extraction must fail fast rather than sleeping 15 seconds per item.
         if not self.quota_manager.can_use("groq"):
+            self._record_provider_error("groq-gpt-oss", "daily quota exhausted")
             return None
 
         import time
