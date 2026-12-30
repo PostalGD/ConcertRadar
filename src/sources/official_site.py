@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from typing import Any
 from urllib.parse import urljoin
+from datetime import date
 
 import requests
 from bs4 import BeautifulSoup
@@ -31,6 +32,53 @@ from src.utils import (
 )
 
 POSTER_HINTS = ("tour", "poster", "flyer", "dates", "gira", "shows", "concert", "concierto")
+
+# Schema.org may expose country names or ISO alpha-2/alpha-3 values.
+_COUNTRY_CODES = {
+    "DE": "DE", "DEU": "DE", "GERMANY": "DE", "ALEMANIA": "DE",
+    "US": "US", "USA": "US", "UNITED STATES": "US", "UNITED STATES OF AMERICA": "US",
+    "CA": "CA", "CAN": "CA", "CANADA": "CA",
+    "GB": "GB", "GBR": "GB", "UK": "GB", "UNITED KINGDOM": "GB",
+    "ES": "ES", "ESP": "ES", "SPAIN": "ES", "ESPAÑA": "ES",
+    "FR": "FR", "FRA": "FR", "FRANCE": "FR",
+    "IT": "IT", "ITA": "IT", "ITALY": "IT", "ITALIA": "IT",
+    "JP": "JP", "JPN": "JP", "JAPAN": "JP", "JAPÓN": "JP",
+    "KR": "KR", "KOR": "KR", "SOUTH KOREA": "KR", "REPUBLIC OF KOREA": "KR",
+    "AU": "AU", "AUS": "AU", "AUSTRALIA": "AU",
+    "NL": "NL", "NLD": "NL", "NETHERLANDS": "NL",
+    "BE": "BE", "BEL": "BE", "BELGIUM": "BE",
+    "AT": "AT", "AUT": "AT", "AUSTRIA": "AT",
+    "CH": "CH", "CHE": "CH", "SWITZERLAND": "CH",
+    "PT": "PT", "PRT": "PT", "PORTUGAL": "PT",
+    "IE": "IE", "IRL": "IE", "IRELAND": "IE",
+    "SE": "SE", "SWE": "SE", "SWEDEN": "SE",
+    "NO": "NO", "NOR": "NO", "NORWAY": "NO",
+    "DK": "DK", "DNK": "DK", "DENMARK": "DK",
+    "FI": "FI", "FIN": "FI", "FINLAND": "FI",
+}
+
+def _normalize_country_code(value: Any) -> str | None:
+    if isinstance(value, dict):
+        value = value.get("name") or value.get("identifier")
+    if not isinstance(value, str):
+        return None
+    normalized = " ".join(value.strip().upper().replace("_", " ").split())
+    return _COUNTRY_CODES.get(normalized)
+
+
+def _jsonld_name_date_conflicts(name: Any, start_date: str) -> bool:
+    """Reject JSON-LD whose explicit YYYYMMDD event-name prefix contradicts startDate."""
+    if not isinstance(name, str):
+        return False
+    match = __import__("re").match(r"^\\s*(\\d{8})(?:\\s|$)", name)
+    if not match:
+        return False
+    try:
+        named_date = date(int(match.group(1)[:4]), int(match.group(1)[4:6]), int(match.group(1)[6:8]))
+        structured_date = date.fromisoformat(start_date[:10])
+    except ValueError:
+        return True
+    return named_date != structured_date
 
 
 def extract_jsonld_events(html: str, band: dict, source_url: str) -> list[dict[str, Any]]:
@@ -63,6 +111,15 @@ def extract_jsonld_events(html: str, band: dict, source_url: str) -> list[dict[s
             start_date = str(obj.get("startDate", ""))
             if len(start_date) < 10:
                 continue
+            try:
+                date.fromisoformat(start_date[:10])
+            except ValueError:
+                continue
+            # Some sites publish a stale/shared startDate while embedding the actual
+            # event date in the title. Never persist that contradictory record.
+            event_name = obj.get("name")
+            if _jsonld_name_date_conflicts(event_name, start_date):
+                continue
             date_local = start_date[:10]
             time_local = start_date[11:16] if len(start_date) >= 16 and "T" in start_date else None
 
@@ -77,9 +134,7 @@ def extract_jsonld_events(html: str, band: dict, source_url: str) -> list[dict[s
                 country_code = None
             elif isinstance(addr, dict):
                 city = addr.get("addressLocality") or addr.get("addressRegion") or "Unknown"
-                country_code = addr.get("addressCountry")
-                if isinstance(country_code, dict):
-                    country_code = country_code.get("name")
+                country_code = _normalize_country_code(addr.get("addressCountry"))
                 street = addr.get("streetAddress")
                 postal = addr.get("postalCode")
                 venue_address = ", ".join(str(p).strip() for p in (street, postal) if p and str(p).strip()) or None
@@ -117,7 +172,7 @@ def extract_jsonld_events(html: str, band: dict, source_url: str) -> list[dict[s
                 "venue_lat": venue_lat,
                 "venue_lon": venue_lon,
                 "city": str(city),
-                "country_code": str(country_code).upper()[:2] if country_code else None,
+                "country_code": country_code,
                 "status": "announced",
                 "price_min": price_min,
                 "price_max": price_max,
