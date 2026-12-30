@@ -152,3 +152,23 @@ def test_text_extraction_uses_groq_even_while_paid_provider_hard_stop_remains(mo
     assert events[0]["city"] == "Berlin"
     assert calls
     assert ai_router_module.ZERO_COST_MODE is True
+
+
+def test_groq_exhausted_quota_disables_text_extraction_and_skips_wait(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    state = {}
+    quota = QuotaManager(state)
+    state["quotas"]["daily_counts"]["groq"] = 80
+    router = FreeAIRouter(quota_manager=quota)
+    sleeps = []
+    monkeypatch.setattr(ai_router_module.time, "sleep", lambda seconds: sleeps.append(seconds), raising=False)
+    monkeypatch.setattr(
+        ai_router_module.requests,
+        "post",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("API must not be called")),
+    )
+
+    assert router.text_extraction_available is False
+    assert router.extract_events_from_text("Band", "concert announcement") == ([], None)
+    assert sleeps == []
