@@ -12,6 +12,8 @@ from urllib.parse import quote_plus
 
 import feedparser
 
+from src.http_client import parse_feed_url
+
 from src.ai_router import FreeAIRouter
 from src.quota_manager import QuotaManager
 from src.utils import (
@@ -47,7 +49,7 @@ def _process_rss_url(
         return []
 
     try:
-        feed = feedparser.parse(rss_url)
+        feed = parse_feed_url(rss_url)
     except Exception:
         return []
 
