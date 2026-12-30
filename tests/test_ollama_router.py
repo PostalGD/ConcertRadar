@@ -1,0 +1,84 @@
+from types import SimpleNamespace
+
+import src.ai_router as ai_router_module
+from src.ai_router import FreeAIRouter
+
+
+def test_ollama_probe_detects_local_server(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    calls = []
+    monkeypatch.setattr(
+        ai_router_module.requests,
+        "get",
+        lambda url, **kwargs: calls.append((url, kwargs["timeout"])) or SimpleNamespace(status_code=200),
+    )
+    router = FreeAIRouter()
+
+    assert router._ollama_available() is True
+    assert router.text_extraction_available is True
+    assert len(calls) == 1
+
+
+def test_ollama_probe_fails_closed_and_caches_result(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    calls = []
+    def fail(url, **kwargs):
+        calls.append(url)
+        raise ai_router_module.requests.ConnectionError("offline")
+    monkeypatch.setattr(ai_router_module.requests, "get", fail)
+    router = FreeAIRouter()
+
+    assert router._ollama_available() is False
+    assert router._ollama_available() is False
+    assert calls == ["http://127.0.0.1:11434/api/tags"]
+
+
+def test_ollama_request_uses_bounded_local_chat_api(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    captured = {}
+    monkeypatch.setattr(
+        ai_router_module.requests,
+        "post",
+        lambda url, **kwargs: captured.update(url=url, **kwargs) or SimpleNamespace(
+            status_code=200,
+            json=lambda: {"message": {"content": "[]"}},
+        ),
+    )
+
+    assert router._call_ollama_text("x" * 10000) == "[]"
+    assert captured["url"] == "http://127.0.0.1:11434/api/chat"
+    assert captured["json"]["model"] == "qwen3:4b-instruct"
+    assert captured["json"]["stream"] is False
+    assert len(captured["json"]["messages"][1]["content"]) == ai_router_module.OLLAMA_MAX_INPUT_CHARS
+    assert captured["json"]["options"]["num_predict"] == ai_router_module.OLLAMA_MAX_COMPLETION_TOKENS
+
+
+def test_ollama_is_used_when_groq_is_unavailable(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    calls = []
+    monkeypatch.setattr(
+        router,
+        "_call_ollama_text",
+        lambda prompt: calls.append(prompt) or '[{"date_local":"2027-07-18","city":"Berlin"}]',
+    )
+
+    events, provider = router.extract_events_from_text("Parannoul", "Tour date: Berlin 2027-07-18")
+
+    assert provider == "ollama-qwen3-4b"
+    assert events[0]["city"] == "Berlin"
+    assert calls
+
+
+def test_ollama_disabled_does_not_probe_localhost(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", False)
+    monkeypatch.setattr(
+        ai_router_module.requests,
+        "get",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not probe")),
+    )
+    assert FreeAIRouter().text_extraction_available is False
