@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -13,6 +14,31 @@ from src.utils import (
 
 
 _CHANNEL_ID = re.compile(r"UC[A-Za-z0-9_-]{22}")
+
+
+class _FeedLinkParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.channel_id = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() != "link":
+            return
+        values = {key.lower(): value for key, value in attrs if key}
+        rel = set((values.get("rel") or "").lower().split())
+        mime = (values.get("type") or "").lower().split(";", 1)[0]
+        href = values.get("href") or ""
+        parsed = urlparse(href)
+        ids = parse_qs(parsed.query).get("channel_id", [])
+        if (
+            "alternate" in rel
+            and mime in {"application/rss+xml", "application/atom+xml"}
+            and parsed.scheme == "https"
+            and parsed.netloc == "www.youtube.com"
+            and ids
+            and _CHANNEL_ID.fullmatch(ids[0])
+        ):
+            self.channel_id = ids[0]
 
 
 def _resolve_channel_id(band: dict, state: dict) -> str | None:
@@ -36,19 +62,13 @@ def _resolve_channel_id(band: dict, state: dict) -> str | None:
     if response.status_code != 200:
         raise RuntimeError(f"YouTube channel page returned HTTP {response.status_code}")
 
-    html = response.text or ""
-    feed_match = re.search(
-        r'<link[^>]+rel=["\\']alternate["\\'][^>]+type=["\\']application/(?:rss|atom)\\+xml["\\'][^>]+href=["\\']([^"\\']+)',
-        html,
-        re.IGNORECASE,
-    )
-    channel_id = None
-    if feed_match:
-        channel_id = (parse_qs(urlparse(feed_match.group(1)).query).get("channel_id") or [None])[0]
+    parser = _FeedLinkParser()
+    parser.feed(response.text or "")
+    channel_id = parser.channel_id
     if not channel_id:
         canonical = re.search(
-            r'https://www\\.youtube\\.com/channel/(UC[A-Za-z0-9_-]{22})',
-            html,
+            r"https://www\\.youtube\\.com/channel/(UC[A-Za-z0-9_-]{22})",
+            response.text or "",
         )
         channel_id = canonical.group(1) if canonical else None
     if not isinstance(channel_id, str) or not _CHANNEL_ID.fullmatch(channel_id):
