@@ -14,6 +14,7 @@ Orquestador principal de Radar de Conciertos:
 from __future__ import annotations
 
 import argparse
+import os
 from datetime import datetime, timedelta, timezone
 import json
 import time
@@ -414,6 +415,22 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
                 "Bluesky",
                 lambda: fetch_bluesky_events(band, watch_regions, state, quota, ai_router),
                 progress, state, band_id, "bluesky",
+            ))
+
+        # Optional official APIs with published no-cost quotas. They remain
+        # dormant until the user supplies their keys; hard local limits apply.
+        if os.getenv("YOUTUBE_API_KEY") and _source_is_due(quota, band_id, "youtube", interval_h, force):
+            collected_events.extend(_run_source(
+                "YouTube Data API",
+                lambda: fetch_youtube_events(band, watch_regions, state, quota, ai_router),
+                progress, state, band_id, "youtube",
+            ))
+
+        if os.getenv("TICKETMASTER_API_KEY") and _source_is_due(quota, band_id, "ticketmaster", interval_h, force):
+            collected_events.extend(_run_source(
+                "Ticketmaster",
+                lambda: fetch_ticketmaster_events(band, watch_regions, quota),
+                progress, state, band_id, "ticketmaster",
             ))
 
         # --- Fuentes diarias / cada 24-48h (busqueda web gratuita) ---
