@@ -107,3 +107,10 @@ Esta capa comprueba consistencia estructural; no demuestra que un concierto exis
 ### Descarga RSS/Atom resiliente
 
 Los feeds RSS y Atom configurados, los feeds descubiertos en promotoras y los feeds de promotoras ahora se descargan mediante `src.http_client.parse_feed_url`. Esto aplica el mismo timeout y la misma política acotada de reintentos HTTP que el resto de conectores, y solo entrega los bytes descargados al parser. Los errores HTTP se propagan al conector para que no se registren como una descarga correcta ni se pierda la oportunidad de reintento. Además, un feed RSS configurado que falla no adelanta la cadencia de esa banda, y una promotora con un endpoint RSS/web fallido conserva su revisión pendiente. Los feeds válidos pero vacíos sí cuentan como comprobación correcta. Esto evita que un fallo transitorio quede oculto durante ocho horas.
+
+
+## IA opcional y control de costes
+
+La extracción de texto con IA permanece desactivada mientras `ZERO_COST_MODE = True`. Cuando se habilite deliberadamente, el enrutador de extracción de texto solo utilizará Groq y sus modelos documentados `openai/gpt-oss-120b` y `openai/gpt-oss-20b`; no hará fallback automático a Gemini, Cloudflare, Mistral u OpenRouter. Tener las claves de esos servicios en `.env` no los activa.
+
+Groq publica límites para el plan Free por organización y modelo. Los límites exactos deben comprobarse en el panel de la cuenta. No actualices al plan Developer ni configures facturación para Radar. Si se alcanza un límite Free, el conector debe tratar el error como temporal y dejar el origen pendiente, no cambiar a un proveedor de pago.
