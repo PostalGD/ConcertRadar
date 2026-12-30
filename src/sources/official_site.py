@@ -252,6 +252,47 @@ def _extract_poster_events(
     return poster_events
 
 
+def _discover_tour_page_urls(
+    html: str,
+    base_url: str,
+    existing_urls: list[str],
+    max_urls: int = 5,
+) -> list[str]:
+    """Discover a few same-domain tour/event pages linked from the official homepage."""
+    from urllib.parse import urlparse, urlunparse
+
+    base_host = urlparse(base_url).netloc.casefold()
+    existing = {
+        urlunparse(urlparse(url)._replace(query="", fragment="")).rstrip("/")
+        for url in existing_urls
+    }
+    soup = BeautifulSoup(html, "html.parser")
+    signals = POSTER_HINTS + (
+        "live", "events", "event", "schedule", "tickets", "出演", "公演", "ライブ",
+        "concerts", "shows",
+    )
+    discovered: list[str] = []
+    for anchor in soup.find_all("a", href=True):
+        href = str(anchor.get("href") or "").strip()
+        if not href or href.startswith(("#", "mailto:", "javascript:", "tel:")):
+            continue
+        target = urljoin(base_url, href)
+        parsed = urlparse(target)
+        if parsed.scheme not in {"http", "https"} or parsed.netloc.casefold() != base_host:
+            continue
+        if parsed.path.lower().endswith((".pdf", ".jpg", ".jpeg", ".png", ".webp", ".svg", ".zip")):
+            continue
+        canonical = urlunparse(parsed._replace(query="", fragment="")).rstrip("/")
+        if not canonical or canonical in existing or canonical in discovered:
+            continue
+        signal_text = f"{anchor.get_text(' ', strip=True)} {parsed.path}".casefold()
+        if any(signal in signal_text for signal in signals):
+            discovered.append(canonical)
+            if len(discovered) >= max_urls:
+                break
+    return discovered
+
+
 def check_official_site(
     band: dict,
     watch_regions: list[str],
@@ -293,6 +334,20 @@ def check_official_site(
 
     with ThreadPoolExecutor(max_workers=min(4, len(urls_to_check) or 1)) as executor:
         fetched_pages = list(executor.map(_fetch_page, urls_to_check))
+
+    # Tour pages are often linked from the homepage without predictable URL hints.
+    # Discover only a small number of same-domain links to expand coverage safely.
+    base_page = next(
+        (response for url, response, _successful in fetched_pages if url == base_url and response is not None),
+        None,
+    )
+    if base_page is not None:
+        discovered_urls = _discover_tour_page_urls(
+            base_page.text, base_url, urls_to_check, max_urls=5
+        )
+        if discovered_urls:
+            with ThreadPoolExecutor(max_workers=min(4, len(discovered_urls))) as executor:
+                fetched_pages.extend(executor.map(_fetch_page, discovered_urls))
 
     scan_successful = all(successful for _url, _resp, successful in fetched_pages)
     state["_official_site_scan_blocked_urls"] = blocked_urls
