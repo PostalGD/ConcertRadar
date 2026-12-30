@@ -336,7 +336,7 @@ def test_promoter_site_is_retried_when_ai_extraction_is_unavailable(monkeypatch)
         text = "<html><body>Band announces concert tour dates</body></html>"
 
     monkeypatch.setattr(promoters, "check_robots_txt", lambda url: True)
-    monkeypatch.setattr(promoters.requests, "get", lambda *args, **kwargs: Response())
+    monkeypatch.setattr(promoters, "request_get", lambda *args, **kwargs: Response())
 
     class DummyQuota:
         def mark_checked(self, band_id, source):
@@ -771,7 +771,7 @@ def test_promoter_site_uses_jsonld_without_ai_provider(monkeypatch):
         text = html
 
     monkeypatch.setattr(promoters, "check_robots_txt", lambda url: True)
-    monkeypatch.setattr(promoters.requests, "get", lambda *args, **kwargs: Response())
+    monkeypatch.setattr(promoters, "request_get", lambda *args, **kwargs: Response())
 
     class DisabledAI:
         text_extraction_available = False
