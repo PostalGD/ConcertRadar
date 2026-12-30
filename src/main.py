@@ -37,6 +37,7 @@ from src.sources.ical_feeds import fetch_ical_events
 from src.sources.promoters import check_promoters_and_festivals
 from src.sources.rss_feeds import fetch_rss_events
 from src.sources.social_and_video import fetch_bluesky_events, fetch_youtube_events
+from src.sources.youtube_rss import fetch_youtube_rss_events
 from src.sources.ticketmaster import fetch_ticketmaster_events
 from src.sources.web_search_and_ids import (
     enrich_setlistfm_history,
@@ -308,8 +309,14 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
                 progress,
             ))
 
-        # Zero-cost hard policy: only public/no-key sources are enabled by default.
-        # Ticketmaster and YouTube require API keys/quotas; they are deliberately disabled.
+        # Public YouTube Atom feeds require no API key or Data API quota.
+        if _source_is_due(quota, band_id, "youtube_rss", interval_h, force):
+            collected_events.extend(_run_source(
+                "YouTube RSS",
+                lambda: fetch_youtube_rss_events(band, watch_regions, state, quota, ai_router),
+                progress,
+            ))
+
         if _source_is_due(quota, band_id, "bluesky", interval_h, force):
             collected_events.extend(_run_source(
                 "Bluesky",
