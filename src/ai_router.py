@@ -37,7 +37,7 @@ OLLAMA_FAILURE_COOLDOWN_SECONDS = 60
 
 SYSTEM_PROMPT = (
     "Eres un extractor de fechas de conciertos. Analiza el texto o imagen y devuelve "
-    "ÚNICAMENTE un JSON válido (sin markdown ni texto extra) con una lista de objetos. "
+    "ÚNICAMENTE un array JSON (sin markdown ni texto extra). "
     "Si NO hay conciertos confirmados o anunciados para esa banda, devuelve []. "
     "Cada objeto debe tener exactamente estas claves:\n"
     "- date_local: 'YYYY-MM-DD' (obligatorio)\n"
@@ -55,6 +55,39 @@ SYSTEM_PROMPT = (
     "- confidence: número entre 0.0 y 1.0\n"
     "- raw_evidence: fragmento breve (máx. 160 caracteres) donde aparece el anuncio\n"
 )
+
+
+# Ollama's JSON mode (format="json") guarantees a JSON object, not a JSON array.
+# Structured outputs accept a JSON Schema and constrain the root to the array
+# consumed by _parse_json_array, preventing {} from being treated as a provider result.
+OLLAMA_EVENT_SCHEMA = {
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "date_local": {"type": "string"},
+            "time_local": {"type": ["string", "null"]},
+            "timezone": {"type": ["string", "null"]},
+            "venue": {"type": ["string", "null"]},
+            "venue_address": {"type": ["string", "null"]},
+            "city": {"type": "string"},
+            "country_code": {"type": ["string", "null"]},
+            "status": {"type": "string", "enum": ["announced", "cancelled", "postponed"]},
+            "price_min": {"type": ["number", "null"]},
+            "price_max": {"type": ["number", "null"]},
+            "currency": {"type": ["string", "null"]},
+            "ticket_url": {"type": ["string", "null"]},
+            "confidence": {"type": "number"},
+            "raw_evidence": {"type": "string"},
+        },
+        "required": [
+            "date_local", "time_local", "timezone", "venue", "venue_address",
+            "city", "country_code", "status", "price_min", "price_max",
+            "currency", "ticket_url", "confidence", "raw_evidence",
+        ],
+        "additionalProperties": False,
+    },
+}
 
 
 def _parse_json_array(raw_text: str) -> tuple[list[dict[str, Any]], bool]:
@@ -103,7 +136,10 @@ class FreeAIRouter:
             "providers": {},
             "last_provider": None,
             "last_error": None,
+            "last_errors": {},
             "provider_errors": {},
+            "last_ollama_error": None,
+            "last_groq_error": None,
         }
 
     def _record_provider_error(self, provider: str, reason: str) -> None:
@@ -113,6 +149,7 @@ class FreeAIRouter:
         # providers must not hide the actionable local Ollama error.
         if not self._diagnostics.get("last_error"):
             self._diagnostics["last_error"] = f"{provider}: {safe_reason}"
+        self._diagnostics["last_errors"][provider] = safe_reason
         errors = self._diagnostics["provider_errors"]
         errors[provider] = errors.get(provider, 0) + 1
 
@@ -121,6 +158,8 @@ class FreeAIRouter:
         return {
             **self._diagnostics,
             "providers": dict(self._diagnostics["providers"]),
+            "last_errors": dict(self._diagnostics["last_errors"]),
+            "provider_errors": dict(self._diagnostics["provider_errors"]),
         }
 
     def _ollama_available(self) -> bool:
@@ -143,8 +182,11 @@ class FreeAIRouter:
                 timeout=OLLAMA_PROBE_TIMEOUT_SECONDS,
             )
             self._ollama_is_available = response.status_code == 200
-        except requests.RequestException:
+        except requests.RequestException as exc:
             self._ollama_is_available = False
+            self._diagnostics["last_ollama_error"] = f"{type(exc).__name__}: {exc}"
+        if not self._ollama_is_available and self._diagnostics.get("last_ollama_error") is None:
+            self._diagnostics["last_ollama_error"] = f"availability probe returned HTTP {response.status_code}"
         return self._ollama_is_available
 
     @property
@@ -170,10 +212,11 @@ class FreeAIRouter:
         """
         if not raw_text or not raw_text.strip():
             return [], None
+        self._diagnostics["attempts"] += 1
         if not self.text_extraction_available:
             self._diagnostics["provider_failures"] += 1
+            self._record_provider_error("router", "no eligible text extraction provider is available")
             return [], None
-        self._diagnostics["attempts"] += 1
 
         excludes = ", ".join(exclude_keywords or []) or "ninguna"
         user_prompt = (
@@ -210,14 +253,15 @@ class FreeAIRouter:
                     if name == "ollama-qwen3-4b":
                         reason = self._diagnostics.get("last_ollama_error") or "no response returned"
                     else:
-                        reason = "no response returned (quota, key or HTTP failure)"
+                        reason = self._diagnostics.get("last_groq_error") or "no response returned"
                     self._record_provider_error(name, reason)
             except Exception as exc:
                 self._diagnostics["provider_failures"] += 1
                 self._record_provider_error(name, f"{type(exc).__name__}: {exc}")
                 continue
 
-        self._diagnostics["provider_failures"] += 1
+        # Each provider failure was counted in the loop. Exhausting the
+        # fallback chain is not an additional provider failure.
         return [], None
 
     def extract_events_from_poster(
@@ -290,7 +334,12 @@ class FreeAIRouter:
 
     def _call_ollama_text(self, user_prompt: str) -> str | None:
         """Extract concert data locally; no cloud request or provider quota is used."""
-        if not OLLAMA_ENABLED or not self._ollama_available():
+        if not OLLAMA_ENABLED:
+            self._diagnostics["last_ollama_error"] = "Ollama is disabled by configuration"
+            return None
+        if not self._ollama_available():
+            if not self._diagnostics.get("last_ollama_error"):
+                self._diagnostics["last_ollama_error"] = "Ollama availability probe failed or is in cooldown"
             return None
 
         try:
@@ -306,7 +355,7 @@ class FreeAIRouter:
                         },
                     ],
                     "stream": False,
-                    "format": "json",
+                    "format": OLLAMA_EVENT_SCHEMA,
                     "options": {
                         "temperature": 0.1,
                         "num_predict": OLLAMA_MAX_COMPLETION_TOKENS,
