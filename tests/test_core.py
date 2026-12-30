@@ -175,7 +175,7 @@ def test_fetch_rss_events_supports_multiple_configured_feeds_and_deduplicates(mo
 
     called = []
 
-    def fake_process(url, band, watch_regions, state, ai_router):
+    def fake_process(url, band, watch_regions, state, ai_router, feed=None):
         called.append(url)
         return []
 
