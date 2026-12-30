@@ -168,3 +168,56 @@ def test_rss_accepts_explicit_event_fields_without_tour_keywords(monkeypatch):
     assert events[0]["city"] == "Osaka"
     assert events[0]["country_code"] == "JP"
     assert state["page_hashes"]
+
+
+def test_fetch_rss_events_supports_multiple_configured_feeds_and_deduplicates(monkeypatch):
+    from src.sources import rss_feeds
+
+    called = []
+
+    def fake_process(url, band, watch_regions, state, ai_router):
+        called.append(url)
+        return []
+
+    monkeypatch.setattr(rss_feeds, "_process_rss_url", fake_process)
+
+    class DummyQuota:
+        checked = []
+
+        def mark_checked(self, band_id, source):
+            self.checked.append((band_id, source))
+
+    quota = DummyQuota()
+    band = {
+        "id": "band",
+        "name": "Band",
+        "sources": {
+            "google_alerts_rss": "https://example.test/alerts",
+            "rss_feeds": [
+                "https://example.test/venue",
+                "https://example.test/festival",
+                "https://example.test/venue",
+                "",
+                None,
+                42,
+            ],
+            "google_news_query": '"Band" concert',
+        },
+    }
+
+    events = rss_feeds.fetch_rss_events(
+        band,
+        ["GLOBAL"],
+        {},
+        quota,
+        object(),
+    )
+
+    assert events == []
+    assert called == [
+        "https://example.test/alerts",
+        "https://example.test/venue",
+        "https://example.test/festival",
+        "https://news.google.com/rss/search?q=%22Band%22+concert&hl=es&gl=ES&ceid=ES:es",
+    ]
+    assert quota.checked == [("band", "rss")]
