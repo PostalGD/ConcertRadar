@@ -48,10 +48,9 @@ def _process_rss_url(
     if not rss_url:
         return []
 
-    try:
-        feed = parse_feed_url(rss_url)
-    except Exception:
-        return []
+    # Let download/HTTP failures reach the caller. A failed feed must not be
+    # mistaken for a successful empty feed or have its cadence acknowledged.
+    feed = parse_feed_url(rss_url)
 
     page_hashes = state.setdefault("page_hashes", {})
     pending_entries: list[tuple[dict, str, str]] = []
@@ -211,8 +210,14 @@ def fetch_rss_events(
         feed_urls.append(news_rss)
 
     # Preserve order while avoiding duplicate requests for repeated URLs.
+    # A single failed feed keeps the source due so it can be retried next run.
+    successful = True
     for rss_url in dict.fromkeys(feed_urls):
-        events.extend(_process_rss_url(rss_url, band, watch_regions, state, ai_router))
+        try:
+            events.extend(_process_rss_url(rss_url, band, watch_regions, state, ai_router))
+        except Exception:
+            successful = False
 
-    quota.mark_checked(band["id"], "rss")
+    if successful and feed_urls:
+        quota.mark_checked(band["id"], "rss")
     return events
