@@ -415,7 +415,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     # 4. Desduplicar y fusionar con events.json
     existing_events = events_data.get("events") or []
     if progress:
-        print(f"[4/5] Fusionando {len(collected_events)} eventos recopilados...", flush=True)
+        print(f"[4/5] Verificando resultado final; {checkpoint_new_events} eventos nuevos ya guardados por checkpoints...", flush=True)
     valid_events, rejected_events = validate_events(collected_events)
     merged_events, newly_added = deduplicate_and_merge_events(existing_events, valid_events)
     for reason, count in checkpoint_rejections.items():
