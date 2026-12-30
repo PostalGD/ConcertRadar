@@ -262,7 +262,7 @@ class FreeAIRouter:
                         "temperature": 0.1,
                         "num_predict": OLLAMA_MAX_COMPLETION_TOKENS,
                     },
-                    "keep_alive": "5m",
+                    "keep_alive": "30m",
                 },
                 timeout=OLLAMA_REQUEST_TIMEOUT_SECONDS,
             )
