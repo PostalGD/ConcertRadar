@@ -104,11 +104,21 @@ def check_venues(
                 if response.status_code != 200:
                     successful = False
                 else:
+                    page_hash = compute_hash(response.text)
                     for band in bands:
+                        cache_key = f"venue-jsonld:{venue_id}:{band['id']}"
+                        if hashes.get(cache_key) == page_hash:
+                            continue
                         watch_regions = resolve_band_regions(band, defaults)
-                        events.extend(_extract_promoter_jsonld_events(
+                        page_events = _extract_promoter_jsonld_events(
                             response.text, band, venue_cfg, site_url, watch_regions
-                        ))
+                        )
+                        for event in page_events:
+                            event["source_type"] = "venue_jsonld"
+                        events.extend(page_events)
+                        # Cache per band so adding a tracked band still parses
+                        # an otherwise unchanged venue page on the next scan.
+                        hashes[cache_key] = page_hash
                     endpoints.extend(_discover_feed_urls(response.text, site_url))
             except Exception:
                 successful = False
