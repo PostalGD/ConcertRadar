@@ -69,7 +69,7 @@
           <option value="cancelled">Cancelado</option>
         </select>
         <select id="sort-filter" aria-label="Ordenar conciertos">
-          <option value="proximity">📍 Más cercanos a Madrid</option>
+          <option value="date">📅 Fecha (más próximos)</option>
           <option value="date">📅 Fecha (más próximos)</option>
           <option value="price">💶 Precio (más baratos)</option>
         </select>
@@ -86,6 +86,41 @@
 
     <!-- TAB 2: Bandas (con Search Bar y Tags de Género / País Preferido) -->
     <section id="tab-bands" class="hidden">
+      <article class="card band-manager">
+        <div class="card-head">
+          <div>
+            <h2 class="band-name">Gestionar seguimiento</h2>
+            <p class="meta">Prepara un comando para el bot de Radar. El cambio se guarda en la siguiente ejecución del rastreador.</p>
+          </div>
+          <span class="badge badge-info">Telegram</span>
+        </div>
+        <div class="manager-grid">
+          <label>Acción
+            <select id="band-command-action">
+              <option value="add">Añadir banda</option>
+              <option value="pause">Pausar banda</option>
+              <option value="resume">Reactivar banda</option>
+              <option value="priority">Cambiar prioridad</option>
+            </select>
+          </label>
+          <label>Banda
+            <input id="band-command-name" type="text" maxlength="100" placeholder="Nombre de la banda" autocomplete="off" />
+          </label>
+          <label id="band-priority-wrap" class="hidden">Prioridad
+            <select id="band-command-priority">
+              <option value="high">Alta</option>
+              <option value="normal" selected>Normal</option>
+              <option value="low">Baja</option>
+            </select>
+          </label>
+        </div>
+        <div class="command-preview">
+          <code id="band-command-preview">/add Nombre de la banda</code>
+          <button type="button" class="btn-link" id="copy-band-command">Copiar comando</button>
+        </div>
+        <p id="band-command-feedback" class="manager-feedback" aria-live="polite">Copia el comando y envíalo al bot de Telegram vinculado a Radar.</p>
+      </article>
+
       <div class="bands-toolbar">
         <div class="search-box">
           <span class="search-icon" aria-hidden="true">🎸</span>
