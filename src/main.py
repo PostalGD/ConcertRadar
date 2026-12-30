@@ -328,7 +328,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             print(f"[3/5] Promotoras y festivales ({len(bands_cfg.get('promoters_and_festivals', []))} configurados)...", flush=True)
         collected_events.extend(_run_source(
             "Promotoras/festivales",
-            lambda: check_promoters_and_festivals(bands_cfg, state, quota, ai_router),
+            lambda: check_promoters_and_festivals(bands_cfg, state, quota, ai_router, progress=progress),
             progress,
         ))
         quota.mark_checked("global_promoters", "promoter_check")
