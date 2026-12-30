@@ -15,7 +15,14 @@ from src.sources.promoters import (
     _extract_promoter_jsonld_events,
     _band_matches_text,
 )
-from src.utils import check_robots_txt, compute_hash, resolve_band_regions, utc_now_iso
+from src.utils import (
+    check_robots_txt,
+    compute_hash,
+    make_event_key,
+    region_matches,
+    resolve_band_regions,
+    utc_now_iso,
+)
 
 
 def _venue_feed_event(
@@ -38,7 +45,6 @@ def _venue_feed_event(
     ).strip().upper() or None
     if country and len(country) != 2:
         country = None
-    from src.utils import region_matches, make_event_key
     if not region_matches(country, watch_regions):
         return None
 
@@ -87,26 +93,23 @@ def check_venues(
         if not venue_id:
             successful = False
             continue
-        venue_name = venue_cfg.get("name") or venue_id
         endpoints: list[str] = []
         if venue_cfg.get("rss_url"):
             endpoints.append(venue_cfg["rss_url"])
 
         site_url = venue_cfg.get("url")
-        if site_url:
-            if not check_robots_txt(site_url):
-                continue
+        if site_url and check_robots_txt(site_url):
             try:
                 response = request_get(site_url, timeout=15)
                 if response.status_code != 200:
                     successful = False
-                    continue
-                for band in bands:
-                    watch_regions = resolve_band_regions(band, defaults)
-                    events.extend(_extract_promoter_jsonld_events(
-                        response.text, band, venue_cfg, site_url, watch_regions
-                    ))
-                endpoints.extend(_discover_feed_urls(response.text, site_url))
+                else:
+                    for band in bands:
+                        watch_regions = resolve_band_regions(band, defaults)
+                        events.extend(_extract_promoter_jsonld_events(
+                            response.text, band, venue_cfg, site_url, watch_regions
+                        ))
+                    endpoints.extend(_discover_feed_urls(response.text, site_url))
             except Exception:
                 successful = False
 
