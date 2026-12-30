@@ -1,0 +1,90 @@
+from types import SimpleNamespace
+
+import src.ai_router as ai_router_module
+from src.ai_router import FreeAIRouter
+from src.quota_manager import QuotaManager
+
+
+def test_ollama_request_uses_root_array_json_schema(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured.update(kwargs["json"])
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: {"message": {"content": "[]"}},
+        )
+
+    monkeypatch.setattr(ai_router_module.requests, "post", fake_post)
+
+    assert router._call_ollama_text("No concerts announced") == "[]"
+    assert captured["format"] == ai_router_module.OLLAMA_EVENT_SCHEMA
+    assert captured["format"]["type"] == "array"
+
+
+def test_invalid_ollama_response_and_groq_fallback_failures_are_counted_once(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    monkeypatch.setattr(router, "_call_ollama_text", lambda prompt: "{}")
+
+    def fail_groq(prompt):
+        router._diagnostics["last_groq_error"] = "GROQ_API_KEY is not configured"
+        return None
+
+    monkeypatch.setattr(router, "_call_groq_text", fail_groq)
+
+    events, provider = router.extract_events_from_text("Band", "No tour dates here")
+
+    diagnostics = router.get_diagnostics()
+    assert (events, provider) == ([], None)
+    assert diagnostics["attempts"] == 1
+    assert diagnostics["provider_failures"] == 2
+    assert diagnostics["provider_errors"] == {
+        "ollama-qwen3-4b": 1,
+        "groq-gpt-oss": 1,
+    }
+    assert diagnostics["last_error"].startswith(
+        "ollama-qwen3-4b: invalid JSON response: {}"
+    )
+    assert diagnostics["last_errors"]["groq-gpt-oss"] == "GROQ_API_KEY is not configured"
+
+
+def test_valid_empty_array_is_not_a_provider_failure(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    monkeypatch.setattr(router, "_call_ollama_text", lambda prompt: "[]")
+
+    events, provider = router.extract_events_from_text("Band", "No announced concerts")
+
+    diagnostics = router.get_diagnostics()
+    assert events == []
+    assert provider == "ollama-qwen3-4b"
+    assert diagnostics["empty_responses"] == 1
+    assert diagnostics["provider_failures"] == 0
+
+
+def test_groq_http_failure_is_preserved_in_diagnostics(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    quota = QuotaManager({})
+    monkeypatch.setattr(
+        ai_router_module.requests,
+        "post",
+        lambda *args, **kwargs: SimpleNamespace(
+            status_code=429,
+            text='{"error":"rate limit"}',
+            json=lambda: {},
+        ),
+    )
+    router = FreeAIRouter(quota_manager=quota)
+
+    assert router._call_groq_text("extract events") is None
+    assert router.get_diagnostics()["last_groq_error"] == (
+        'HTTP 429: {"error":"rate limit"}'
+    )
