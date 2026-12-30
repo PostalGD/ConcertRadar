@@ -19,3 +19,24 @@ def test_run_source_is_silent_when_progress_is_disabled(capsys):
 
     assert result == events
     assert capsys.readouterr().out == ""
+
+
+
+def test_run_lookup_reports_identifier_not_event_count(capsys):
+    from src.main import _run_lookup
+
+    result = _run_lookup("MusicBrainz", lambda: "mbid-123", progress=True)
+
+    assert result == "mbid-123"
+    output = capsys.readouterr().out
+    assert "MusicBrainz: identificador encontrado" in output
+    assert "eventos" not in output
+
+
+def test_run_lookup_reports_missing_identifier(capsys):
+    from src.main import _run_lookup
+
+    result = _run_lookup("MusicBrainz", lambda: None, progress=True)
+
+    assert result is None
+    assert "MusicBrainz: sin coincidencia" in capsys.readouterr().out
