@@ -1,13 +1,12 @@
 """
-Enrutador de IA 100 % gratis con cadena de respaldo (fallback):
-1. Google AI Studio — gemini-3.5-flash-lite (Principal, soporta texto + OCR de carteles)
-2. Groq (Free Plan) — openai/gpt-oss-120b / qwen/qwen3.8-27b
-3. Groq Audio — whisper-large-v3-turbo (para transcribir vídeos/shorts sin subtítulos)
-4. Cloudflare Workers AI — 10.000 Neurons/día
-5. Mistral API (Free mode)
-6. OpenRouter (:free) — último recurso
+Cost-controlled concert extraction router.
 
-Si un proveedor devuelve error 429 (límite alcanzado) o falla, salta automáticamente al siguiente.
+Text extraction order:
+1. Groq Free, when its independently persisted daily budget is available.
+2. Local Ollama, when its localhost API is reachable.
+
+Paid-risk providers remain disabled. Local inference has no API quota or per-request
+fee; it is optional and never required for the crawler to run.
 """
 
 from __future__ import annotations
@@ -26,6 +25,14 @@ GROQ_MODEL = "openai/gpt-oss-120b"
 GROQ_MIN_REQUEST_INTERVAL_SECONDS = 15.0  # 4 RPM to leave headroom under the 8K TPM ceiling.
 GROQ_MAX_INPUT_CHARS = 2500
 GROQ_MAX_COMPLETION_TOKENS = 400
+
+OLLAMA_ENABLED = os.getenv("OLLAMA_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b-instruct")
+OLLAMA_MAX_INPUT_CHARS = 6000
+OLLAMA_MAX_COMPLETION_TOKENS = 500
+OLLAMA_PROBE_TIMEOUT_SECONDS = 1.5
+OLLAMA_REQUEST_TIMEOUT_SECONDS = 90
 
 SYSTEM_PROMPT = (
     "Eres un extractor de fechas de conciertos. Analiza el texto o imagen y devuelve "
@@ -78,15 +85,41 @@ class FreeAIRouter:
         self.quota_manager = quota_manager
         self.persist_quota = persist_quota
         self._last_groq_request_at: float | None = None
+        self._ollama_probe_at: float | None = None
+        self._ollama_is_available = False
+
+    def _ollama_available(self) -> bool:
+        """Probe local Ollama at most once per 30 seconds; fail closed on errors."""
+        if not OLLAMA_ENABLED:
+            return False
+
+        import time
+
+        now = time.monotonic()
+        if self._ollama_probe_at is not None and now - self._ollama_probe_at < 30:
+            return self._ollama_is_available
+
+        self._ollama_probe_at = now
+        try:
+            response = requests.get(
+                f"{OLLAMA_BASE_URL}/api/tags",
+                timeout=OLLAMA_PROBE_TIMEOUT_SECONDS,
+            )
+            self._ollama_is_available = response.status_code == 200
+        except requests.RequestException:
+            self._ollama_is_available = False
+        return self._ollama_is_available
 
     @property
     def text_extraction_available(self) -> bool:
-        """True only when text extraction is enabled and at least one provider key exists."""
-        # Groq Free is the only automatically enabled text provider. Once the
-        # shared daily budget is exhausted, callers must skip AI-only network work.
-        if not GROQ_FREE_TIER_ENABLED or not os.getenv("GROQ_API_KEY"):
-            return False
-        return self.quota_manager is not None and self.quota_manager.can_use("groq")
+        """True when a quota-eligible Groq provider or local Ollama is reachable."""
+        groq_available = (
+            GROQ_FREE_TIER_ENABLED
+            and bool(os.getenv("GROQ_API_KEY"))
+            and self.quota_manager is not None
+            and self.quota_manager.can_use("groq")
+        )
+        return groq_available or self._ollama_available()
 
     def extract_events_from_text(
         self,
@@ -110,6 +143,7 @@ class FreeAIRouter:
 
         providers = [
             ("groq-gpt-oss", self._call_groq_text),
+            ("ollama-qwen3-4b", self._call_ollama_text),
         ]
 
         for name, fn in providers:
@@ -190,6 +224,42 @@ class FreeAIRouter:
         return None
 
     # --- Implementaciones individuales de proveedores gratis ---
+
+    def _call_ollama_text(self, user_prompt: str) -> str | None:
+        """Extract concert data locally; no cloud request or provider quota is used."""
+        if not OLLAMA_ENABLED or not self._ollama_available():
+            return None
+
+        try:
+            response = requests.post(
+                f"{OLLAMA_BASE_URL}/api/chat",
+                json={
+                    "model": OLLAMA_MODEL,
+                    "messages": [
+                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {
+                            "role": "user",
+                            "content": user_prompt[:OLLAMA_MAX_INPUT_CHARS],
+                        },
+                    ],
+                    "stream": False,
+                    "format": "json",
+                    "options": {
+                        "temperature": 0.1,
+                        "num_predict": OLLAMA_MAX_COMPLETION_TOKENS,
+                    },
+                    "keep_alive": "5m",
+                },
+                timeout=OLLAMA_REQUEST_TIMEOUT_SECONDS,
+            )
+            if response.status_code != 200:
+                return None
+            data = response.json()
+            message = data.get("message") or {}
+            content = message.get("content")
+            return content if isinstance(content, str) and content.strip() else None
+        except (requests.RequestException, ValueError, TypeError):
+            return None
 
     def _call_gemini_text(self, user_prompt: str) -> str | None:
         api_key = os.getenv("GEMINI_API_KEY")
