@@ -287,3 +287,52 @@ def test_promoter_rss_extracts_structured_event_without_ai(monkeypatch):
         config, state, DummyQuota(), DisabledAI()
     )
     assert second_run == []
+
+
+def test_promoter_site_is_retried_when_ai_extraction_is_unavailable(monkeypatch):
+    from src.sources import promoters
+
+    class Response:
+        status_code = 200
+        text = "<html><body>Band announces concert tour dates</body></html>"
+
+    monkeypatch.setattr(promoters, "check_robots_txt", lambda url: True)
+    monkeypatch.setattr(promoters.requests, "get", lambda *args, **kwargs: Response())
+
+    class DummyQuota:
+        def mark_checked(self, band_id, source):
+            pass
+
+    class DisabledAI:
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+    class AvailableAI:
+        def extract_events_from_text(self, **kwargs):
+            return [], "test-provider"
+
+    config = {
+        "defaults": {"watch_regions": ["GLOBAL"]},
+        "promoters_and_festivals": [{
+            "id": "site-promoter",
+            "name": "Site Promoter",
+            "url": "https://example.test",
+            "rss_url": None,
+        }],
+        "bands": [{
+            "id": "band",
+            "name": "Band",
+            "aliases": [],
+            "active": True,
+            "exclude_keywords": [],
+            "watch_regions": ["GLOBAL"],
+        }],
+    }
+    state = {}
+
+    promoters.check_promoters_and_festivals(config, state, DummyQuota(), DisabledAI())
+    assert "promoter:site-promoter:https://example.test" not in state.get("page_hashes", {})
+
+    promoters.check_promoters_and_festivals(config, state, DummyQuota(), AvailableAI())
+    assert "promoter:site-promoter:https://example.test" in state["page_hashes"]
+
