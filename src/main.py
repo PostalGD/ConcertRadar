@@ -253,6 +253,26 @@ def _run_lookup(label: str, operation, progress: bool):
     return result
 
 
+def _checkpoint_runtime_snapshot(
+    bands_cfg: dict,
+    bands_modified: bool,
+    state: dict,
+    events_data: dict,
+    quota: QuotaManager,
+    collected_events: list[dict],
+) -> tuple[int, dict[str, int]]:
+    """Persist completed source work so an interrupted crawl can resume safely."""
+    valid_events, rejected = validate_events(collected_events)
+    merged_events, newly_added = deduplicate_and_merge_events(
+        events_data.get("events") or [], valid_events
+    )
+    events_data["events"] = merged_events
+    events_data["updated_at"] = utc_now_iso()
+    _save_runtime_snapshot(bands_cfg, bands_modified, state, events_data, quota)
+    collected_events.clear()
+    return len(newly_added), rejected
+
+
 def run_radar(force: bool = False, notify: bool = True, progress: bool = False) -> dict:
     """Ejecuta una pasada completa; force ignora cadencias y notify controla alertas."""
     load_dotenv(BASE_DIR / ".env")
@@ -276,6 +296,8 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     collected_events: list[dict] = []
     bands = [b for b in bands_cfg.get("bands", []) if b.get("active", True)]
     run_started = time.perf_counter()
+    checkpoint_new_events = 0
+    checkpoint_rejections: dict[str, int] = {}
 
     # 2. Revisar cada banda activa segun su cadencia
     for index, band in enumerate(bands, start=1):
@@ -343,6 +365,17 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
         # Search vendors and metered APIs are disabled to guarantee 0 EUR.
         # Historical Setlist.fm enrichment is also disabled: API terms/limits may change.
 
+        # Commit each completed band independently. If a later source hangs or the
+        # process is interrupted, earlier events, hashes and cadence markers survive.
+        added_now, rejected_now = _checkpoint_runtime_snapshot(
+            bands_cfg, bands_modified, state, events_data, quota, collected_events
+        )
+        checkpoint_new_events += added_now
+        for reason, count in rejected_now.items():
+            checkpoint_rejections[reason] = checkpoint_rejections.get(reason, 0) + count
+        if progress:
+            print(f"  [Checkpoint] Banda {index}/{len(bands)} guardada; {len(events_data.get('events') or [])} eventos persistidos.", flush=True)
+
     # 3. Revisar promotoras y festivales espanoles/configurados
     if _source_is_due(quota, "global_promoters", "promoter_check", 8, force):
         if progress:
@@ -369,12 +402,24 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             progress,
         ))
 
+    # Checkpoint global sources too, so completed promoter/venue work survives
+    # even if a future post-processing or notification step fails.
+    if collected_events:
+        added_now, rejected_now = _checkpoint_runtime_snapshot(
+            bands_cfg, bands_modified, state, events_data, quota, collected_events
+        )
+        checkpoint_new_events += added_now
+        for reason, count in rejected_now.items():
+            checkpoint_rejections[reason] = checkpoint_rejections.get(reason, 0) + count
+
     # 4. Desduplicar y fusionar con events.json
     existing_events = events_data.get("events") or []
     if progress:
         print(f"[4/5] Fusionando {len(collected_events)} eventos recopilados...", flush=True)
     valid_events, rejected_events = validate_events(collected_events)
     merged_events, newly_added = deduplicate_and_merge_events(existing_events, valid_events)
+    for reason, count in checkpoint_rejections.items():
+        rejected_events[reason] = rejected_events.get(reason, 0) + count
 
     # 5. Enviar alertas para eventos realmente nuevos (Telegram + respaldo Resend)
     notify_enabled = defaults.get("notify_on_new_event", True)
@@ -398,7 +443,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
 
     return {
         "bands_checked": len(bands),
-        "new_events": len(newly_added),
+        "new_events": checkpoint_new_events + len(newly_added),
         "rejected_events": sum(rejected_events.values()),
         "rejection_reasons": rejected_events,
         "total_events": len(merged_events),
