@@ -376,6 +376,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
                 lambda: check_official_site(band, watch_regions, state, quota, ai_router),
                 progress, state, band_id, "official_site",
             ))
+            state.pop("_official_site_scan_incomplete", None)
 
         if _source_is_due(quota, band_id, "rss", interval_h, force):
             collected_events.extend(_run_source(
