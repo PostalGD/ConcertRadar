@@ -62,14 +62,29 @@ def load_json(path: Path, default: dict) -> dict:
 
 
 def save_json(path: Path, data: dict) -> None:
+    """Guarda JSON mediante reemplazo atómico y limpia temporales ante cualquier fallo."""
+    import os
+    import tempfile
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = path.with_suffix(path.suffix + ".tmp")
-    with tmp_path.open("w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-        f.flush()
-        import os
-        os.fsync(f.fileno())
-    tmp_path.replace(path)
+    tmp_name = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as temp_file:
+            tmp_name = temp_file.name
+            json.dump(data, temp_file, indent=2, ensure_ascii=False)
+            temp_file.flush()
+            os.fsync(temp_file.fileno())
+        Path(tmp_name).replace(path)
+    finally:
+        if tmp_name and os.path.exists(tmp_name):
+            os.unlink(tmp_name)
 
 
 def sync_web_data(bands_cfg: dict, events_data: dict, quota: QuotaManager, state: dict) -> None:
