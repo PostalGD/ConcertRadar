@@ -336,3 +336,106 @@ def test_promoter_site_is_retried_when_ai_extraction_is_unavailable(monkeypatch)
     promoters.check_promoters_and_festivals(config, state, DummyQuota(), AvailableAI())
     assert "promoter:site-promoter:https://example.test" in state["page_hashes"]
 
+
+def test_promoter_rss_hashes_are_isolated_per_band(monkeypatch):
+    from src.sources import promoters
+
+    entry = {
+        "title": "Band One and Band Two announce concert dates",
+        "summary": "Summer live programme",
+        "link": "https://example.test/shared-event",
+        "event_date": "2027-09-12",
+        "event_city": "Madrid",
+        "event_country": "ES",
+    }
+    monkeypatch.setattr(
+        promoters.feedparser,
+        "parse",
+        lambda url: type("Feed", (), {"entries": [entry]})(),
+    )
+
+    class DisabledAI:
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+    class DummyQuota:
+        def mark_checked(self, band_id, source):
+            pass
+
+    bands = [
+        {"id": "one", "name": "Band One", "aliases": [], "active": True,
+         "exclude_keywords": [], "watch_regions": ["GLOBAL"]},
+        {"id": "two", "name": "Band Two", "aliases": [], "active": True,
+         "exclude_keywords": [], "watch_regions": ["GLOBAL"]},
+    ]
+    config = {
+        "defaults": {"watch_regions": ["GLOBAL"]},
+        "promoters_and_festivals": [{
+            "id": "shared-promoter", "name": "Shared Promoter",
+            "country": "ES", "rss_url": "https://example.test/feed", "url": None,
+        }],
+        "bands": bands,
+    }
+    state = {}
+
+    events = promoters.check_promoters_and_festivals(
+        config, state, DummyQuota(), DisabledAI()
+    )
+
+    assert {item["band_id"] for item in events} == {"one", "two"}
+    hashes = state["page_hashes"]
+    assert any(key.startswith("promoter-rss:shared-promoter:one:") for key in hashes)
+    assert any(key.startswith("promoter-rss:shared-promoter:two:") for key in hashes)
+
+
+def test_promoter_rss_reprocesses_changed_content_at_same_url(monkeypatch):
+    from src.sources import promoters
+
+    entry = {
+        "title": "Band live at the venue",
+        "summary": "First announcement",
+        "link": "https://example.test/same-event",
+        "event_date": "2027-09-12",
+        "event_city": "Madrid",
+        "event_country": "ES",
+    }
+    monkeypatch.setattr(
+        promoters.feedparser,
+        "parse",
+        lambda url: type("Feed", (), {"entries": [entry]})(),
+    )
+
+    class DisabledAI:
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+    class DummyQuota:
+        def mark_checked(self, band_id, source):
+            pass
+
+    config = {
+        "defaults": {"watch_regions": ["GLOBAL"]},
+        "promoters_and_festivals": [{
+            "id": "content-promoter", "name": "Content Promoter",
+            "country": "ES", "rss_url": "https://example.test/feed", "url": None,
+        }],
+        "bands": [{
+            "id": "band", "name": "Band", "aliases": [], "active": True,
+            "exclude_keywords": [], "watch_regions": ["GLOBAL"],
+        }],
+    }
+    state = {}
+    first = promoters.check_promoters_and_festivals(
+        config, state, DummyQuota(), DisabledAI()
+    )
+    assert len(first) == 1
+
+    entry["summary"] = "Updated announcement with new ticket information"
+    entry["event_date"] = "2027-09-13"
+    second = promoters.check_promoters_and_festivals(
+        config, state, DummyQuota(), DisabledAI()
+    )
+
+    assert len(second) == 1
+    assert second[0]["date_local"] == "2027-09-13"
+
