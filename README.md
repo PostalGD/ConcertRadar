@@ -8,7 +8,7 @@ Aplicación personal para detectar anuncios de conciertos y consultar eventos de
 - Configuración mutable, estado y eventos del rastreador: `data/runtime/` (local, ignorado por Git).
 - Interfaz PWA: `web/`.
 - Datos generados para la PWA: `web/data/` (locales, ignorados por Git).
-- Ejecución automatizada: `.github/workflows/radar.yml`.
+- Workflow de GitHub Actions: manual y sin publicación automática; el rastreador estable se ejecuta localmente.
 - Tests: `tests/`.
 
 El catálogo, el estado y los eventos están separados para evitar que la ejecución del rastreador sobrescriba la configuración manual de artistas.
@@ -58,7 +58,7 @@ Los planes gratuitos de terceros pueden cambiar; el código no puede garantizar 
 
 ## GitHub Actions
 
-El workflow está preparado para ejecución programada y manual. Antes de habilitarlo en producción, revisa sus permisos, variables de entorno y límites de uso. No configures secretos de proveedores de pago.
+El workflow permanece limitado a ejecución manual y no ejecuta ni publica el rastreador. No se debe activar una programación hasta diseñar una publicación remota que no exponga ni sobrescriba el estado local. La PWA servida desde GitHub Pages tampoco recibe automáticamente los artefactos locales de `web/data/`; el despliegue remoto está pendiente.
 
 ## Pendientes técnicos conocidos
 
@@ -77,7 +77,7 @@ Las páginas independientes de una web oficial y los feeds RSS configurados para
 
 ## Persistencia y publicación recuperable
 
-Cada ejecución prepara primero los bytes de todos los artefactos y los escribe en temporales ubicados junto a sus destinos. Después registra un journal durable en `data/.publication-journal.json` y reemplaza los destinos mediante `os.replace`.
+Cada ejecución prepara primero los bytes de todos los artefactos y los escribe en temporales ubicados junto a sus destinos. Después registra un journal durable en `data/runtime/.publication-journal.json` y reemplaza los destinos mediante `os.replace`.
 
 - El snapshot incluye los archivos mutables de `data/runtime/` y los artefactos generados localmente de `web/data/`. El catálogo semilla `config/bands.json` no se modifica.
 - Si el proceso se interrumpe durante los reemplazos, la siguiente ejecución recupera el journal **antes de leer cualquier JSON** y completa la publicación hacia delante.
@@ -162,7 +162,7 @@ Las peticiones HTTP usan reintentos acotados para errores transitorios 5xx. Las 
 
 Desde la migración de persistencia, Radar mantiene el catálogo editable, el estado de consultas, las cuotas y los eventos en `data/runtime/`. El catálogo versionado `config/bands.json` es únicamente la semilla inicial: no se modifica durante el rastreo ni al procesar comandos de Telegram. Los JSON y calendarios de `web/data/` son artefactos generados localmente y no se versionan. Así, ejecutar el crawler no ensucia la rama ni bloquea los pulls.
 
-En la primera ejecución tras actualizar, si `data/runtime/bands.json` no existe, se crea desde `config/bands.json`. Para conservar datos anteriores, copia antes de actualizar `data/runtime/state.json` y `data/runtime/events.json` a `data/runtime/state.json` y `data/runtime/events.json`, respectivamente, y copia el catálogo editable anterior a `data/runtime/bands.json`. Conserva también los JSON de `web/data/` como respaldo local.
+En la primera ejecución tras actualizar, si `data/runtime/bands.json` no existe, se crea desde `config/bands.json`. En una migración desde la estructura anterior, conserva una copia de `data/state.json`, `data/events.json` y `config/bands.json`; tras actualizar, colócalas como `data/runtime/state.json`, `data/runtime/events.json` y `data/runtime/bands.json`, respectivamente. No sobrescribas archivos `data/runtime/` que ya contengan datos más recientes. Conserva también los JSON de `web/data/` como respaldo local.
 
 
 ## Diagnóstico de fuentes
