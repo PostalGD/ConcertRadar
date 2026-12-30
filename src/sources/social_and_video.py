@@ -13,6 +13,8 @@ from __future__ import annotations
 import os
 from typing import Any
 
+import requests
+
 from src.http_client import request_get
 
 from src.ai_router import FreeAIRouter
@@ -44,6 +46,8 @@ def fetch_youtube_events(
         return []
     if not quota.can_use("youtube_units", 2):
         return []
+    if not ai_router.text_extraction_available:
+        return []
 
     try:
         # 1) Obtener playlist de subidas (uploads) del canal (1 unidad)
@@ -53,27 +57,28 @@ def fetch_youtube_events(
         else:
             params["forHandle"] = handle.lstrip("@")
 
-        ch_resp = request_get(
+        quota.record_usage("youtube_units", 1)
+        ch_resp = requests.get(
             "https://www.googleapis.com/youtube/v3/channels",
             params=params,
             timeout=10,
         )
-        quota.record_usage("youtube_units", 1)
         if ch_resp.status_code != 200:
             return []
         items = ch_resp.json().get("items") or []
         if not items:
+            quota.mark_checked(band["id"], "youtube")
             return []
 
         uploads_id = items[0]["contentDetails"]["relatedPlaylists"]["uploads"]
 
         # 2) Leer últimos 5 vídeos de esa playlist (1 unidad)
-        pl_resp = request_get(
+        quota.record_usage("youtube_units", 1)
+        pl_resp = requests.get(
             "https://www.googleapis.com/youtube/v3/playlistItems",
             params={"part": "snippet", "playlistId": uploads_id, "maxResults": 5, "key": api_key},
             timeout=10,
         )
-        quota.record_usage("youtube_units", 1)
         if pl_resp.status_code != 200:
             return []
         videos = pl_resp.json().get("items") or []
