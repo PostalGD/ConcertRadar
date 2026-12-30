@@ -38,7 +38,11 @@ OLLAMA_FAILURE_COOLDOWN_SECONDS = 60
 SYSTEM_PROMPT = (
     "Eres un extractor de fechas de conciertos. Analiza el texto o imagen y devuelve "
     "ÚNICAMENTE un array JSON (sin markdown ni texto extra). "
-    "Si NO hay conciertos confirmados o anunciados para esa banda, devuelve []. "
+    "Extrae SOLO conciertos futuros confirmados o anunciados de la banda objetivo. "    "Excluye conciertos pasados, noticias retrospectivas, crónicas, merchandising, venta de productos, "
+    "avisos de envío de mercancía y publicaciones que solo mencionen un concierto pasado. "
+    "La fecha de un concierto debe ser la fecha real del evento, no la fecha de publicación "
+    "ni una fecha mencionada incidentalmente. Si la evidencia no demuestra un concierto futuro "
+    "de la banda objetivo, devuelve []. "
     "Cada objeto debe tener exactamente estas claves:\n"
     "- date_local: 'YYYY-MM-DD' (obligatorio)\n"
     "- time_local: 'HH:MM' o null\n"
