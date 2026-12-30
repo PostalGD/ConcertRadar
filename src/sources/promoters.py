@@ -71,7 +71,7 @@ def check_promoters_and_festivals(
                     for band in bands:
                         if _band_matches_text(band, combined):
                             page_hashes = state.setdefault("page_hashes", {})
-                            entry_hash = f"promoter-rss:{prom_id}:{band['id']}:{compute_hash(link or title)}"
+                            entry_hash = f"promoter-rss:{prom_id}:{band['id']}:{compute_hash(f'{link}\\n{combined}')}"
                             if entry_hash in page_hashes:
                                 continue
                             watch_regions = resolve_band_regions(band, defaults)
