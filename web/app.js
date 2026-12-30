@@ -521,7 +521,6 @@ function renderEvents() {
           <div class="card-head">
             <h2 class="band-name">${escapeHtml(ev.band_name)}</h2>
             <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;">
-              ${getDistanceLabel(ev.distance_madrid_km) ? `<span class="badge badge-dist">${escapeHtml(getDistanceLabel(ev.distance_madrid_km))}</span>` : ""}
               ${countdown ? `<span class="countdown-pill">${escapeHtml(countdown)}</span>` : ""}
               <span class="badge badge-${escapeHtml(st)}">${escapeHtml(st)}</span>
             </div>
