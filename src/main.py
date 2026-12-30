@@ -29,6 +29,7 @@ from src.notifier import (
     send_telegram_message,
 )
 from src.quota_manager import QuotaManager
+from src.persistence import commit_file_batch, recover_file_batch
 from src.sources.jambase_api import fetch_jambase_events
 from src.sources.official_site import check_official_site
 from src.sources.ical_feeds import fetch_ical_events
@@ -45,7 +46,7 @@ from src.sources.web_search_and_ids import (
 )
 from src.utils import (
     deduplicate_and_merge_events,
-    export_ics_calendar,
+    render_ics_calendar,
     resolve_band_interval_hours,
     resolve_band_regions,
     utc_now_iso,
@@ -56,6 +57,7 @@ BANDS_PATH = BASE_DIR / "config" / "bands.json"
 STATE_PATH = BASE_DIR / "data" / "state.json"
 EVENTS_PATH = BASE_DIR / "data" / "events.json"
 WEB_DATA_DIR = BASE_DIR / "web" / "data"
+PUBLICATION_JOURNAL_PATH = BASE_DIR / "data" / ".publication-journal.json"
 
 
 def load_json(path: Path, default: dict) -> dict:
@@ -91,19 +93,45 @@ def save_json(path: Path, data: dict) -> None:
             os.unlink(tmp_name)
 
 
+def _json_bytes(data: dict) -> bytes:
+    return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
 def sync_web_data(bands_cfg: dict, events_data: dict, quota: QuotaManager, state: dict) -> None:
-    """Exporta los JSON limpios a web/data/ para que la PWA de Android funcione sin backend."""
-    save_json(WEB_DATA_DIR / "events.json", events_data)
-    export_ics_calendar(events_data.get("events") or [], WEB_DATA_DIR / "concerts.ics")
-    save_json(WEB_DATA_DIR / "bands.json", bands_cfg)
-    save_json(
-        WEB_DATA_DIR / "status.json",
-        {
+    """Publica todos los artefactos PWA como una generación recuperable."""
+    files = {
+        WEB_DATA_DIR / "events.json": _json_bytes(events_data),
+        WEB_DATA_DIR / "concerts.ics": render_ics_calendar(events_data.get("events") or []).encode("utf-8"),
+        WEB_DATA_DIR / "bands.json": _json_bytes(bands_cfg),
+        WEB_DATA_DIR / "status.json": _json_bytes({
             "last_run_at": state.get("last_run_at"),
             "quotas": quota.get_summary(),
             "tour_history": state.get("tour_history", {}),
-        },
-    )
+        }),
+    }
+    commit_file_batch(files, PUBLICATION_JOURNAL_PATH)
+
+
+def _save_runtime_snapshot(
+    bands_cfg: dict, bands_modified: bool, state: dict, events_data: dict,
+    quota: QuotaManager,
+) -> None:
+    """Commit internal source-of-truth files and PWA exports in one recoverable batch."""
+    files = {
+        STATE_PATH: _json_bytes(state),
+        EVENTS_PATH: _json_bytes(events_data),
+        WEB_DATA_DIR / "events.json": _json_bytes(events_data),
+        WEB_DATA_DIR / "concerts.ics": render_ics_calendar(events_data.get("events") or []).encode("utf-8"),
+        WEB_DATA_DIR / "bands.json": _json_bytes(bands_cfg),
+        WEB_DATA_DIR / "status.json": _json_bytes({
+            "last_run_at": state.get("last_run_at"),
+            "quotas": quota.get_summary(),
+            "tour_history": state.get("tour_history", {}),
+        }),
+    }
+    if bands_modified:
+        files[BANDS_PATH] = _json_bytes(bands_cfg)
+    commit_file_batch(files, PUBLICATION_JOURNAL_PATH)
 
 
 def _notification_retry_due(state: dict, event_key: str, now: datetime | None = None) -> bool:
@@ -213,6 +241,9 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     """Ejecuta una pasada completa; force ignora cadencias y notify controla alertas."""
     load_dotenv(BASE_DIR / ".env")
 
+    # Recover an interrupted multi-file publication before loading any snapshot.
+    recover_file_batch(PUBLICATION_JOURNAL_PATH)
+
     bands_cfg = load_json(BANDS_PATH, {"defaults": {}, "bands": []})
     state = load_json(STATE_PATH, {})
     events_data = load_json(EVENTS_PATH, {"schema_version": "1.0", "updated_at": None, "events": []})
@@ -319,13 +350,9 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     events_data["updated_at"] = utc_now_iso()
     events_data["events"] = merged_events
 
-    if bands_modified:
-        save_json(BANDS_PATH, bands_cfg)
-    save_json(STATE_PATH, state)
-    save_json(EVENTS_PATH, events_data)
     if progress:
-        print("[5/5] Guardando datos y sincronizando la PWA...", flush=True)
-    sync_web_data(bands_cfg, events_data, quota, state)
+        print("[5/5] Publicando snapshot recuperable (datos + PWA)...", flush=True)
+    _save_runtime_snapshot(bands_cfg, bands_modified, state, events_data, quota)
 
     if progress:
         elapsed = time.perf_counter() - run_started
