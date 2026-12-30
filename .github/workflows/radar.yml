@@ -1,10 +1,7 @@
 name: Radar de Conciertos (Cada 8h + PWA Android)
 
 on:
-  schedule:
-    # Ejecucion cada 8 horas (00:00, 08:00, 16:00 UTC) -> ~90-180 min/mes (gratis en GitHub Actions)
-    - cron: "0 */8 * * *"
-  workflow_dispatch: # Permite lanzarlo manualmente desde la app de GitHub en Android
+  workflow_dispatch: # Ejecución manual únicamente; no activar rastreos automáticos hasta validar persistencia remota.
 
 permissions:
   contents: write
