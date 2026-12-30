@@ -138,6 +138,7 @@ def _save_runtime_snapshot(
             "quotas": quota.get_summary(),
             "tour_history": state.get("tour_history", {}),
             "source_health": state.get("source_health", {}),
+            "ai_diagnostics": state.get("ai_diagnostics", {}),
         }),
     }
     if bands_modified:
@@ -346,6 +347,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     collected_events: list[dict] = []
     bands = [b for b in bands_cfg.get("bands", []) if b.get("active", True)]
     run_started = time.perf_counter()
+    run_started_at = utc_now_iso()
     checkpoint_new_events = 0
     checkpoint_rejections: dict[str, int] = {}
 
@@ -516,14 +518,35 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
         elapsed = time.perf_counter() - run_started
         print(f"Rastreo terminado en {elapsed / 60:.1f} min. {len(newly_added)} nuevos; {len(merged_events)} totales.", flush=True)
 
+    source_outcomes = {"completed": 0, "partial": 0, "error": 0}
+    sources_attempted = 0
+    for entity_sources in (state.get("source_health") or {}).values():
+        if not isinstance(entity_sources, dict):
+            continue
+        for record in entity_sources.values():
+            if not isinstance(record, dict):
+                continue
+            attempted_at = str(record.get("last_attempt_at") or "")
+            if attempted_at < run_started_at:
+                continue
+            sources_attempted += 1
+            status = record.get("status")
+            if status in source_outcomes:
+                source_outcomes[status] += 1
+
     return {
+        # Kept for compatibility; this counts active bands iterated, not source calls.
         "bands_checked": len(bands),
+        "bands_considered": len(bands),
+        "sources_attempted": sources_attempted,
+        "source_outcomes": source_outcomes,
         "new_events": checkpoint_new_events + len(newly_added),
         "rejected_events": sum(rejected_events.values()),
         "rejection_reasons": rejected_events,
         "total_events": len(merged_events),
         "alerts_sent": sent_count,
         "quotas": quota.get_summary(),
+        "ai_diagnostics": ai_router.get_diagnostics(),
     }
 
 
