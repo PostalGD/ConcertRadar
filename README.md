@@ -4,11 +4,10 @@ Aplicación personal para detectar anuncios de conciertos y consultar eventos de
 
 ## Estado de esta base
 
-- Catálogo de artistas: `config/bands.json`.
-- Estado interno del rastreador: `data/state.json`.
-- Eventos detectados: `data/events.json`.
+- Catálogo inicial de artistas: `config/bands.json` (seed versionado).
+- Configuración mutable, estado y eventos del rastreador: `data/runtime/` (local, ignorado por Git).
 - Interfaz PWA: `web/`.
-- Datos publicados para la PWA: `web/data/`.
+- Datos generados para la PWA: `web/data/` (locales, ignorados por Git).
 - Ejecución automatizada: `.github/workflows/radar.yml`.
 - Tests: `tests/`.
 
@@ -157,3 +156,10 @@ El crawler publica un snapshot recuperable al terminar cada banda. Cada checkpoi
 
 
 Las peticiones HTTP usan reintentos acotados para errores transitorios 5xx. Las respuestas 429 no se reintentan dentro del cliente ni se espera un encabezado Retry-After potencialmente largo: se devuelven al conector para que la ejecución pueda continuar y la fuente se reintente en otra pasada.
+
+
+## Persistencia local y actualizaciones seguras
+
+Desde la migración de persistencia, Radar mantiene el catálogo editable, el estado de consultas, las cuotas y los eventos en `data/runtime/`. El catálogo versionado `config/bands.json` es únicamente la semilla inicial: no se modifica durante el rastreo ni al procesar comandos de Telegram. Los JSON y calendarios de `web/data/` son artefactos generados localmente y no se versionan. Así, ejecutar el crawler no ensucia la rama ni bloquea los pulls.
+
+En la primera ejecución tras actualizar, si `data/runtime/bands.json` no existe, se crea desde `config/bands.json`. Para conservar datos anteriores, copia antes de actualizar `data/state.json` y `data/events.json` a `data/runtime/state.json` y `data/runtime/events.json`, respectivamente, y copia el catálogo editable anterior a `data/runtime/bands.json`. Conserva también los JSON de `web/data/` como respaldo local.
