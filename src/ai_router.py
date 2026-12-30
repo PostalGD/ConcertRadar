@@ -43,6 +43,26 @@ CLOUDFLARE_MAX_INPUT_CHARS = 6000
 CLOUDFLARE_MAX_COMPLETION_TOKENS = 500
 
 OLLAMA_ENABLED = os.getenv("OLLAMA_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_flag(name: str, import_time_default: bool) -> bool:
+    """Read flags at call time because .env is loaded inside run_radar()."""
+    raw = os.getenv(name)
+    if raw is None:
+        return import_time_default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _ollama_enabled() -> bool:
+    return _env_flag("OLLAMA_ENABLED", OLLAMA_ENABLED)
+
+
+def _gemini_free_tier_enabled() -> bool:
+    return _env_flag("GEMINI_FREE_TIER_ENABLED", GEMINI_FREE_TIER_ENABLED)
+
+
+def _cloudflare_free_tier_enabled() -> bool:
+    return _env_flag("CLOUDFLARE_FREE_TIER_ENABLED", CLOUDFLARE_FREE_TIER_ENABLED)
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b-instruct")
 OLLAMA_MAX_INPUT_CHARS = 6000
@@ -192,7 +212,7 @@ class FreeAIRouter:
 
     def _ollama_available(self) -> bool:
         """Probe local Ollama at most once per 30 seconds; fail closed on errors."""
-        if not OLLAMA_ENABLED:
+        if not _ollama_enabled():
             return False
 
         import time
@@ -227,13 +247,13 @@ class FreeAIRouter:
             and self.quota_manager.can_use("groq")
         )
         gemini_available = (
-            GEMINI_FREE_TIER_ENABLED
+            _gemini_free_tier_enabled()
             and bool(os.getenv("GEMINI_API_KEY"))
             and self.quota_manager is not None
             and self.quota_manager.can_use("gemini")
         )
         cloudflare_available = (
-            CLOUDFLARE_FREE_TIER_ENABLED
+            _cloudflare_free_tier_enabled()
             and bool(os.getenv("CLOUDFLARE_ACCOUNT_ID"))
             and bool(os.getenv("CLOUDFLARE_API_TOKEN"))
             and self.quota_manager is not None
@@ -270,9 +290,9 @@ class FreeAIRouter:
         # Groq remains last because its shared free quota is deliberately small.
         providers = [("ollama-qwen3-4b", self._call_ollama_text)]
         import time
-        if GEMINI_FREE_TIER_ENABLED and os.getenv("GEMINI_API_KEY") and self.quota_manager is not None and self.quota_manager.can_use("gemini") and time.monotonic() >= self._gemini_cooldown_until:
+        if _gemini_free_tier_enabled() and os.getenv("GEMINI_API_KEY") and self.quota_manager is not None and self.quota_manager.can_use("gemini") and time.monotonic() >= self._gemini_cooldown_until:
             providers.append(("gemini-flash-lite", self._call_gemini_text))
-        if CLOUDFLARE_FREE_TIER_ENABLED and os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN") and self.quota_manager is not None and self.quota_manager.can_use("cloudflare") and time.monotonic() >= self._cloudflare_cooldown_until:
+        if _cloudflare_free_tier_enabled() and os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN") and self.quota_manager is not None and self.quota_manager.can_use("cloudflare") and time.monotonic() >= self._cloudflare_cooldown_until:
             providers.append(("cloudflare-glm-4.7-flash", self._call_cloudflare_text))
         if GROQ_FREE_TIER_ENABLED and os.getenv("GROQ_API_KEY") and self.quota_manager is not None and self.quota_manager.can_use("groq"):
             providers.append(("groq-gpt-oss", self._call_groq_text))
@@ -332,7 +352,7 @@ class FreeAIRouter:
         """
         api_key = os.getenv("GEMINI_API_KEY")
         if (
-            not GEMINI_FREE_TIER_ENABLED
+            not _gemini_free_tier_enabled()
             or not api_key
             or not image_bytes
             or self.quota_manager is None
@@ -626,7 +646,7 @@ class FreeAIRouter:
         """Use Workers AI with a conservative local cap sized for its free allocation."""
         account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
         token = os.getenv("CLOUDFLARE_API_TOKEN")
-        if not CLOUDFLARE_FREE_TIER_ENABLED:
+        if not _cloudflare_free_tier_enabled():
             self._diagnostics["last_cloudflare_error"] = "Cloudflare free-tier provider is disabled"
             return None
         if not account_id or not token or self.quota_manager is None:
