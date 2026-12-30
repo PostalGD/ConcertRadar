@@ -41,3 +41,26 @@ def test_cancelled_status_is_not_downgraded_by_stale_announcement():
 def test_unknown_quota_service_fails_closed():
     manager = QuotaManager({})
     assert manager.can_use("unregistered_provider") is False
+
+
+def test_musicbrainz_lookup_is_due_again_after_seven_days():
+    from datetime import datetime, timedelta, timezone
+
+    state = {
+        "last_checked": {
+            "band": {
+                "musicbrainz_mbid": (datetime.now(timezone.utc) - timedelta(hours=167)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            }
+        }
+    }
+    manager = QuotaManager(state)
+
+    assert manager.is_due_for_check("band", "musicbrainz_mbid", 168) is False
+
+    state["last_checked"]["band"]["musicbrainz_mbid"] = (datetime.now(timezone.utc) - timedelta(hours=169)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert manager.is_due_for_check("band", "musicbrainz_mbid", 168) is True
+
+
+def test_musicbrainz_lookup_is_due_when_never_attempted():
+    manager = QuotaManager({})
+    assert manager.is_due_for_check("new-band", "musicbrainz_mbid", 168) is True
