@@ -87,6 +87,7 @@ def check_venues(
     events: list[dict[str, Any]] = []
     hashes = state.setdefault("page_hashes", {})
     successful = True
+    blocked_urls: list[str] = []
 
     for venue_cfg in venues:
         venue_id = venue_cfg.get("id")
@@ -98,7 +99,9 @@ def check_venues(
             endpoints.append(venue_cfg["rss_url"])
 
         site_url = venue_cfg.get("url")
-        if site_url and check_robots_txt(site_url):
+        if site_url and not check_robots_txt(site_url):
+            blocked_urls.append(site_url)
+        if site_url and site_url not in blocked_urls:
             try:
                 response = request_get(site_url, timeout=15)
                 if response.status_code != 200:
@@ -125,6 +128,7 @@ def check_venues(
 
         for feed_url in dict.fromkeys(endpoints):
             if not check_robots_txt(feed_url):
+                blocked_urls.append(feed_url)
                 continue
             try:
                 feed = parse_feed_url(feed_url)
@@ -151,6 +155,7 @@ def check_venues(
                     events.append(event)
 
     state["_venues_scan_incomplete"] = not successful
+    state["_venues_scan_blocked_urls"] = blocked_urls
     if successful:
         quota.mark_checked("global_venues", "venue_check")
     if progress:
