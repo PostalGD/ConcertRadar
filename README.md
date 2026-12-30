@@ -74,7 +74,7 @@ El workflow está preparado para ejecución programada y manual. Antes de habili
 
 ## Resiliencia de red
 
-Las peticiones HTTP GET de páginas oficiales, promotoras, calendarios iCalendar, Bluesky/YouTube y `robots.txt` pasan por `src/http_client.py`. El cliente usa timeouts explícitos por conector y reintentos acotados para errores de conexión y respuestas transitorias HTTP 500/502/503/504. No reintenta HTTP 429 ni espera `Retry-After`, para evitar pausas largas; tampoco reintenta operaciones de escritura ni lecturas tras errores de cuerpo (`read=0`). Cada petición usa una sesión aislada para evitar estado compartido entre conectores.
+Las páginas independientes de una web oficial y los feeds RSS configurados para una banda se descargan en paralelo con un máximo de cuatro workers por conector; el parseo, la extracción IA, los hashes y las escrituras permanecen secuenciales para evitar carreras sobre estado compartido. Las peticiones HTTP GET de páginas oficiales, promotoras, calendarios iCalendar, Bluesky/YouTube y `robots.txt` pasan por `src/http_client.py`. El cliente usa timeouts explícitos por conector y reintentos acotados para errores de conexión y respuestas transitorias HTTP 500/502/503/504. No reintenta HTTP 429 ni espera `Retry-After`, para evitar pausas largas; tampoco reintenta operaciones de escritura ni lecturas tras errores de cuerpo (`read=0`). Cada petición usa una sesión aislada para evitar estado compartido entre conectores.
 
 ## Persistencia y publicación recuperable
 
