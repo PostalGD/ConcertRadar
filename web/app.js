@@ -432,13 +432,6 @@ function renderStats() {
   document.getElementById("stat-history").textContent = pastCount;
 }
 
-function getDistanceLabel(km) {
-  if (km == null || Number.isNaN(Number(km))) return "";
-  const val = Math.round(Number(km));
-  if (val < 25) return "📍 En Madrid";
-  return `📏 ~${val.toLocaleString("es-ES")} km`;
-}
-
 function renderEvents() {
   const q = document.getElementById("search-input").value.trim().toLowerCase();
   const region = document.getElementById("region-filter").value;
@@ -466,12 +459,6 @@ function renderEvents() {
     }
     return true;
   }).sort((a, b) => {
-    if (sortMode === "proximity") {
-      const da = a.distance_madrid_km != null ? Number(a.distance_madrid_km) : 999999;
-      const db = b.distance_madrid_km != null ? Number(b.distance_madrid_km) : 999999;
-      if (da !== db) return da - db;
-      return (a.date_local || "9999-99-99").localeCompare(b.date_local || "9999-99-99");
-    }
     if (sortMode === "price") {
       const pa = a.price_min != null ? Number(a.price_min) : 999999;
       const pb = b.price_min != null ? Number(b.price_min) : 999999;
@@ -612,7 +599,9 @@ function renderBands() {
     return true;
   });
 
-  info.textContent = `Mostrando ${filtered.length} de ${bands.length} banda(s) vigiladas`;
+  const activeCount = bands.filter((b) => b.active !== false).length;
+  const pausedCount = bands.length - activeCount;
+  info.textContent = `Mostrando ${filtered.length} de ${bands.length} bandas · ${activeCount} activas · ${pausedCount} pausadas`;
 
   const bandCards = filtered.map((b) => {
     const active = b.active !== false;
