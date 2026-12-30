@@ -42,7 +42,7 @@ def _process_rss_url(
     state: dict,
     ai_router: FreeAIRouter,
 ) -> list[dict[str, Any]]:
-    """Descarga un feed RSS, filtra novedades por hash y extrae fechas con IA gratis."""
+    """Procesa únicamente entradas RSS nuevas y conserva las que no pudo interpretar."""
     if not rss_url:
         return []
 
@@ -52,7 +52,7 @@ def _process_rss_url(
         return []
 
     page_hashes = state.setdefault("page_hashes", {})
-    seen_snippets: list[str] = []
+    pending_entries: list[tuple[dict, str, str]] = []
     first_link = rss_url
 
     for entry in (feed.entries or [])[:15]:
@@ -60,9 +60,9 @@ def _process_rss_url(
         summary = entry.get("summary", "")
         link = clean_google_redirect(entry.get("link", ""))
         combined = f"{title}. {summary}"
-
         if is_excluded(combined, band.get("exclude_keywords")):
             continue
+
         has_explicit_event = bool(
             (entry.get("date_local") or entry.get("event_date") or entry.get("start_date"))
             and (entry.get("city") or entry.get("event_city"))
@@ -73,28 +73,32 @@ def _process_rss_url(
         entry_hash = _rss_entry_hash(band["id"], entry, link or title)
         if entry_hash in page_hashes:
             continue
-        seen_snippets.append(f"- {title} ({link}): {summary[:300]}")
+        pending_entries.append((entry, link, entry_hash))
         if first_link == rss_url and link:
             first_link = link
 
-    if not seen_snippets:
+    if not pending_entries:
         return []
 
-    raw_text = "\n".join(seen_snippets)
+    snippets = [
+        f"- {entry.get('title', '')} ({link}): {str(entry.get('summary', ''))[:300]}"
+        for entry, link, _ in pending_entries
+    ]
     ai_events, provider = ai_router.extract_events_from_text(
         band_name=band["name"],
-        raw_text=raw_text,
+        raw_text="\\n".join(snippets),
         exclude_keywords=band.get("exclude_keywords"),
     )
+    extraction_succeeded = provider is not None
+    if not extraction_succeeded:
+        ai_events = []
 
-    # Trust only explicit RSS event fields. Publication timestamps describe
-    # the article, not necessarily the concert, so they are deliberately ignored.
+    # Parse explicit event fields per entry. A structured success must not mark
+    # unrelated entries as processed when the optional AI provider is unavailable.
     structured_events: list[dict[str, Any]] = []
-    for entry in (feed.entries or [])[:15]:
-        link = clean_google_redirect(entry.get("link", ""))
+    structured_hashes: set[str] = set()
+    for entry, link, entry_hash in pending_entries:
         combined = f"{entry.get('title', '')}. {entry.get('summary', '')}"
-        if is_excluded(combined, band.get("exclude_keywords")):
-            continue
         raw_date = entry.get("date_local") or entry.get("event_date") or entry.get("start_date")
         city = entry.get("city") or entry.get("event_city")
         if not raw_date or not city:
@@ -102,14 +106,16 @@ def _process_rss_url(
         try:
             from datetime import date
             event_date = date.fromisoformat(str(raw_date)[:10])
-        except ValueError:
+        except (TypeError, ValueError):
             continue
+
         cc = entry.get("country_code") or entry.get("event_country")
         cc = str(cc).upper() if cc else None
         if cc and len(cc) != 2:
             cc = None
         if not region_matches(cc, watch_regions):
             continue
+
         structured_events.append({
             "date_local": event_date.isoformat(),
             "city": str(city).strip(),
@@ -120,12 +126,9 @@ def _process_rss_url(
             "status": entry.get("status") or "announced",
             "raw_evidence": combined[:160],
         })
+        structured_hashes.add(entry_hash)
 
-    extraction_succeeded = provider is not None
-    if not extraction_succeeded:
-        ai_events = []
     all_events = structured_events + ai_events
-
     results: list[dict[str, Any]] = []
     for item in all_events:
         if not item.get("date_local") or not item.get("city"):
@@ -156,19 +159,17 @@ def _process_rss_url(
             "first_seen_at": utc_now_iso(),
             "notified": False,
         })
-    # Commit hashes only after the extraction call returned a valid list. Empty []
-    # is a successful extraction; provider failure is represented by None in router.
-    if extraction_succeeded or structured_events:
-        for entry in (feed.entries or [])[:15]:
-            link = clean_google_redirect(entry.get("link", ""))
-            title = entry.get("title", "")
-            combined = f"{title}. {entry.get('summary', '')}"
-            has_explicit_event = bool(
-                (entry.get("date_local") or entry.get("event_date") or entry.get("start_date"))
-                and (entry.get("city") or entry.get("event_city"))
-            )
-            if (has_tour_keywords(combined) or has_explicit_event) and not is_excluded(combined, band.get("exclude_keywords")):
-                page_hashes[_rss_entry_hash(band["id"], entry, link or title)] = utc_now_iso()
+
+    # AI success covers the submitted batch; without AI, commit only entries
+    # whose own explicit event fields were parsed and accepted.
+    hashes_to_commit = (
+        {entry_hash for _, _, entry_hash in pending_entries}
+        if extraction_succeeded else structured_hashes
+    )
+    checked_at = utc_now_iso()
+    for entry_hash in hashes_to_commit:
+        page_hashes[entry_hash] = checked_at
+
     return results
 
 
