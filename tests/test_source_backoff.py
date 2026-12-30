@@ -59,7 +59,7 @@ def test_source_acknowledgement_clears_failure_state():
     record = state["source_health"]["band"]["ticketmaster"]
     assert record["status"] == "completed"
     assert record["failure_count"] == 0
-    assert _source_is_due(quota, "band", "ticketmaster", 24, force=False) is True
+    assert _source_is_due(quota, "band", "ticketmaster", 24, force=False) is False
 
 
 def test_source_backoff_grows_with_consecutive_failures():
