@@ -30,6 +30,7 @@ from src.notifier import (
 )
 from src.quota_manager import QuotaManager
 from src.persistence import commit_file_batch, recover_file_batch
+from src.event_validation import validate_events
 from src.sources.jambase_api import fetch_jambase_events
 from src.sources.official_site import check_official_site
 from src.sources.ical_feeds import fetch_ical_events
@@ -336,7 +337,8 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     existing_events = events_data.get("events") or []
     if progress:
         print(f"[4/5] Fusionando {len(collected_events)} eventos recopilados...", flush=True)
-    merged_events, newly_added = deduplicate_and_merge_events(existing_events, collected_events)
+    valid_events, rejected_events = validate_events(collected_events)
+    merged_events, newly_added = deduplicate_and_merge_events(existing_events, valid_events)
 
     # 5. Enviar alertas para eventos realmente nuevos (Telegram + respaldo Resend)
     notify_enabled = defaults.get("notify_on_new_event", True)
@@ -361,6 +363,8 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     return {
         "bands_checked": len(bands),
         "new_events": len(newly_added),
+        "rejected_events": sum(rejected_events.values()),
+        "rejection_reasons": rejected_events,
         "total_events": len(merged_events),
         "alerts_sent": sent_count,
         "quotas": quota.get_summary(),
