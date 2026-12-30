@@ -1,7 +1,6 @@
 """
 Conector de promotoras y festivales (ej. Route Resurrection, Madness Live!, Live Nation España, MondoSonoro):
 - Si la promotora tiene rss_url o url configurada en bands.json, la revisa respetando robots.txt y hash SHA-256.
-- Si url y rss_url están en null, usa Google News RSS cruzando el nombre de la promotora con cada banda activa.
 - Extrae fechas únicamente cuando menciona alguna de tus bandas activas (o sus aliases).
 """
 
@@ -238,7 +237,7 @@ def check_promoters_and_festivals(
         # A failed configured endpoint must remain due on the next scheduled run.
         promoter_successful = True
 
-        # 1. Si tiene RSS propio o si no tiene URL, usar Google News RSS cruzando promotora + banda
+        # 1. Consultar el RSS propio configurado, si existe.
         if rss_url:
             try:
                 feed = parse_feed_url(rss_url)
