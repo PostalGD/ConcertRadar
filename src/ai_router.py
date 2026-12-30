@@ -326,13 +326,32 @@ class FreeAIRouter:
         Lee carteles de gira (OCR multimodal) usando gemini-3.5-flash-lite en plan gratis.
         """
         api_key = os.getenv("GEMINI_API_KEY")
-        if ZERO_COST_MODE or not api_key or not image_bytes:
+        if (
+            not GEMINI_FREE_TIER_ENABLED
+            or not api_key
+            or not image_bytes
+            or self.quota_manager is None
+            or not self.quota_manager.can_use("gemini")
+        ):
             return [], None
+
+        import time
+        if self._last_gemini_request_at is not None:
+            remaining = GEMINI_MIN_REQUEST_INTERVAL_SECONDS - (time.monotonic() - self._last_gemini_request_at)
+            if remaining > 0:
+                time.sleep(remaining)
+        if not self.quota_manager.can_use("gemini"):
+            return [], None
+
+        self.quota_manager.record_usage("gemini")
+        if self.persist_quota is not None:
+            self.persist_quota()
+        self._last_gemini_request_at = time.monotonic()
 
         b64_img = base64.b64encode(image_bytes).decode("ascii")
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"gemini-3.5-flash-lite:generateContent?key={api_key}"
+            f"{GEMINI_MODEL}:generateContent"
         )
         payload = {
             "contents": [
@@ -348,16 +367,37 @@ class FreeAIRouter:
                     ]
                 }
             ],
-            "generationConfig": {"temperature": 0.1},
+            "generationConfig": {
+                "temperature": 0.1,
+                "responseMimeType": "application/json",
+                "maxOutputTokens": GEMINI_MAX_COMPLETION_TOKENS,
+            },
         }
         try:
-            resp = requests.post(url, json=payload, timeout=self.timeout)
-            if resp.status_code == 200:
-                data = resp.json()
-                text = data["candidates"][0]["content"]["parts"][0]["text"]
-                return _extract_json_array(text), "gemini-3.5-flash-lite-vision"
-        except Exception:
-            pass
+            resp = requests.post(
+                url,
+                headers={"x-goog-api-key": api_key},
+                json=payload,
+                timeout=self.timeout,
+            )
+            if resp.status_code != 200:
+                self._diagnostics["last_gemini_error"] = f"vision HTTP {resp.status_code}: {str(resp.text)[:120]}"
+                if resp.status_code in {429, 500, 502, 503, 504}:
+                    self._gemini_cooldown_until = time.monotonic() + 300
+                return [], None
+            data = resp.json()
+            candidate = (data.get("candidates") or [{}])[0]
+            if candidate.get("finishReason") == "MAX_TOKENS":
+                self._diagnostics["last_gemini_error"] = "vision response truncated at max output tokens"
+                return [], None
+            parts = (candidate.get("content") or {}).get("parts") or []
+            text = next((part.get("text") for part in parts if isinstance(part.get("text"), str)), None)
+            if text:
+                self._diagnostics["last_gemini_error"] = None
+                return _extract_json_array(text), "gemini-flash-lite-vision"
+        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+            self._diagnostics["last_gemini_error"] = f"vision {type(exc).__name__}: {str(exc)[:120]}"
+            self._gemini_cooldown_until = time.monotonic() + 300
         return [], None
 
     def transcribe_audio_groq(self, audio_bytes: bytes, filename: str = "clip.mp3") -> str | None:
