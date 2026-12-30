@@ -508,7 +508,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             ))
 
         # SerpApi Free: verify the account is actually on the $0 plan before searching.
-        if os.getenv("SERPAPI_API_KEY") and _source_is_due(quota, band_id, "serpapi", 168, force):
+        if os.getenv("SERPAPI_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"} and os.getenv("SERPAPI_API_KEY") and _source_is_due(quota, band_id, "serpapi", 168, force):
             collected_events.extend(_run_source(
                 "SerpApi Free",
                 lambda: fetch_serpapi_events(band, watch_regions, quota, ai_router),
