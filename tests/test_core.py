@@ -810,3 +810,24 @@ def test_promoter_site_uses_jsonld_without_ai_provider(monkeypatch):
     assert events[0]["country_code"] == "ES"
     assert events[0]["source_type"] == "promoter_jsonld"
     assert "promoter:jsonld-promoter:https://promoter.example/events" in state["page_hashes"]
+
+
+def test_runtime_and_pwa_share_the_same_promoter_sources():
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    runtime = json.loads((root / "config" / "bands.json").read_text(encoding="utf-8"))
+    pwa = json.loads((root / "web" / "data" / "bands.json").read_text(encoding="utf-8"))
+
+    runtime_sources = {
+        item["id"]: (item.get("url"), item.get("rss_url"))
+        for item in runtime.get("promoters_and_festivals", [])
+    }
+    pwa_sources = {
+        item["id"]: (item.get("url"), item.get("rss_url"))
+        for item in pwa.get("promoters_and_festivals", [])
+    }
+
+    assert runtime_sources == pwa_sources
+    assert len(runtime_sources) >= 16
