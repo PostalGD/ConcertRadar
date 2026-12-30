@@ -25,6 +25,16 @@ from src.utils import (
 )
 
 
+def _rss_entry_hash(band_id: str, entry: dict, link: str) -> str:
+    """Hash URL and visible content so edits at a stable URL are reprocessed."""
+    content = "\\n".join((
+        str(link or ""),
+        str(entry.get("title", "")),
+        str(entry.get("summary", "")),
+    ))
+    return f"rss:{band_id}:{compute_hash(content)}"
+
+
 def _process_rss_url(
     rss_url: str,
     band: dict,
@@ -60,7 +70,7 @@ def _process_rss_url(
         if not has_tour_keywords(combined) and not has_explicit_event:
             continue
 
-        entry_hash = f"rss:{band['id']}:{compute_hash(link or title)}"
+        entry_hash = _rss_entry_hash(band["id"], entry, link or title)
         if entry_hash in page_hashes:
             continue
         seen_snippets.append(f"- {title} ({link}): {summary[:300]}")
@@ -158,7 +168,7 @@ def _process_rss_url(
                 and (entry.get("city") or entry.get("event_city"))
             )
             if (has_tour_keywords(combined) or has_explicit_event) and not is_excluded(combined, band.get("exclude_keywords")):
-                page_hashes[f"rss:{band['id']}:{compute_hash(link or title)}"] = utc_now_iso()
+                page_hashes[_rss_entry_hash(band["id"], entry, link or title)] = utc_now_iso()
     return results
 
 
