@@ -63,7 +63,7 @@ El workflow está preparado para ejecución programada y manual. Antes de habili
 
 ## Pendientes técnicos conocidos
 
-1. Ampliar parsers deterministas para RSS, Atom e iCalendar.
+1. Ampliar parsers deterministas para RSS y Atom; iCalendar básico ya está integrado.
 2. Añadir tests de integración con HTTP simulado para cada fuente habilitada.
 3. Mejorar persistencia y reintentos de notificaciones.
 4. Implementar gestión de artistas desde la PWA con persistencia segura.
