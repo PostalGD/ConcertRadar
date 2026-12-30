@@ -280,3 +280,9 @@ def test_promoter_rss_extracts_structured_event_without_ai(monkeypatch):
     assert events[0]["venue"] == "Escenario Santander"
     assert events[0]["time_local"] == "21:00"
     assert events[0]["source_type"] == "promoter_rss"
+
+    # A successfully parsed item is not downloaded/processed again next run.
+    second_run = promoters.check_promoters_and_festivals(
+        config, {}, DummyQuota(), DisabledAI()
+    )
+    assert second_run == []
