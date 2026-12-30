@@ -135,3 +135,14 @@ Cuando Groq Free está disponible, cada banda consulta una edición regional de 
 Radar consulta el feed Atom público de cada canal (endpoint /feeds/videos.xml?channel_id=…) sin YouTube Data API ni unidades de cuota. Si el catálogo solo contiene un handle @usuario, el conector visita la página pública del canal una vez, extrae el channel ID y lo conserva en data/state.json. Las ejecuciones posteriores consultan directamente el feed. YouTube limita el feed a las publicaciones recientes (habitualmente 15); no es un archivo histórico ni garantiza que cada vídeo anuncie conciertos.
 
 El conector solo descarga vídeos cuando Groq u Ollama están disponibles para interpretar el texto. Conserva los hashes sin confirmar si falla la extracción y no adelanta la cadencia si la descarga o el análisis fallan. YouTube puede responder temporalmente con errores 404/500; esos fallos quedan reintentables. Es un endpoint público no documentado como API con SLA.
+
+### Agendas de salas configurables
+
+El catálogo admite una lista opcional `venues` en `config/bands.json`. Cada sala puede declarar `id`, `name`, `city`, `country`, `address`, `timezone`, `url` y/o `rss_url`. Radar consulta únicamente las URLs configuradas o los feeds RSS/Atom anunciados explícitamente por la página mediante enlaces HTML `rel="alternate"`.
+
+- Los feeds se filtran por nombre y alias de las bandas activas.
+- La fecha del concierto debe venir en un campo explícito (`date_local`, `event_date` o `start_date)); nunca se reutiliza la fecha de publicación de una noticia.
+- El JSON-LD Schema.org/Event se acepta únicamente cuando identifica expresamente a la banda en el evento/performer.
+- Se respeta `robots.txt`, se deduplican entradas por contenido y los fallos de descarga no adelantan la cadencia global de salas.
+- La configuración inicial contiene `"venues": []`: no se han añadido salas ficticias ni endpoints sin verificar. La siguiente fase será incorporar salas con feeds y calendarios comprobados.
+
