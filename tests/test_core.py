@@ -64,3 +64,70 @@ def test_musicbrainz_lookup_is_due_again_after_seven_days():
 def test_musicbrainz_lookup_is_due_when_never_attempted():
     manager = QuotaManager({})
     assert manager.is_due_for_check("new-band", "musicbrainz_mbid", 168) is True
+
+
+def test_rss_extracts_explicit_structured_event_without_ai(monkeypatch):
+    from src.sources import rss_feeds
+
+    entry = {
+        "title": "Band announces concert tour",
+        "summary": "Live dates and tickets",
+        "link": "https://example.test/event",
+        "event_date": "2027-06-10",
+        "event_city": "Berlin",
+        "event_country": "DE",
+        "event_venue": "Columbiahalle",
+        "event_time": "20:30",
+    }
+    monkeypatch.setattr(rss_feeds.feedparser, "parse", lambda url: type("Feed", (), {"entries": [entry]})())
+
+    class DisabledAI:
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+    state = {}
+    events = rss_feeds._process_rss_url(
+        "https://example.test/feed",
+        {"id": "band", "name": "Band"},
+        ["EUROPE"],
+        state,
+        DisabledAI(),
+    )
+
+    assert len(events) == 1
+    assert events[0]["date_local"] == "2027-06-10"
+    assert events[0]["city"] == "Berlin"
+    assert events[0]["country_code"] == "DE"
+    assert events[0]["venue"] == "Columbiahalle"
+    assert events[0]["time_local"] == "20:30"
+    assert events[0]["source_type"] == "rss"
+    assert state["page_hashes"]
+
+
+def test_rss_does_not_use_article_publication_date_as_event_date(monkeypatch):
+    from src.sources import rss_feeds
+
+    entry = {
+        "title": "Band announces concert tour",
+        "summary": "Live dates and tickets",
+        "link": "https://example.test/article",
+        "published": "2027-06-01",
+        "city": "Berlin",
+    }
+    monkeypatch.setattr(rss_feeds.feedparser, "parse", lambda url: type("Feed", (), {"entries": [entry]})())
+
+    class DisabledAI:
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+    state = {}
+    events = rss_feeds._process_rss_url(
+        "https://example.test/feed",
+        {"id": "band", "name": "Band"},
+        ["GLOBAL"],
+        state,
+        DisabledAI(),
+    )
+
+    assert events == []
+    assert state.get("page_hashes", {}) == {}
