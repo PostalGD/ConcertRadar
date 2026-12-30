@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, quote_plus, urlparse
 from urllib.robotparser import RobotFileParser
 
 import requests
+from src.http_client import request_get
 
 # Coordenadas de referencia: Madrid (Puerta del Sol)
 MADRID_COORDS = (40.4168, -3.7038)
@@ -310,7 +311,7 @@ def check_robots_txt(url: str, timeout: int = 8) -> bool:
     try:
         parsed = urlparse(url)
         robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
-        resp = requests.get(robots_url, headers={"User-Agent": USER_AGENT}, timeout=timeout)
+        resp = request_get(robots_url, headers={"User-Agent": USER_AGENT}, timeout=timeout)
         if resp.status_code == 404:
             return True
         if resp.status_code >= 400:
