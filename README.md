@@ -154,3 +154,6 @@ El rastreo global de promotoras solo avanza su cadencia cuando todos los endpoin
 ### Checkpoints durante el rastreo
 
 El crawler publica un snapshot recuperable al terminar cada banda. Cada checkpoint valida y fusiona los eventos obtenidos hasta ese momento, persiste el estado de fuentes y cuotas y actualiza la PWA mediante el journal de publicación. Si una petición posterior se bloquea o el proceso se interrumpe, los resultados y el estado de las bandas ya completadas permanecen guardados. Las notificaciones siguen reservadas al cierre normal de la ejecución; los checkpoints no envían alertas.
+
+
+Las peticiones HTTP usan reintentos acotados para errores transitorios 5xx. Las respuestas 429 no se reintentan dentro del cliente ni se espera un encabezado Retry-After potencialmente largo: se devuelven al conector para que la ejecución pueda continuar y la fuente se reintente en otra pasada.
