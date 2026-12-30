@@ -254,9 +254,13 @@ def _run_source(
                 "last_error": f"{type(exc).__name__}: {str(exc)[:240]}",
                 "duration_seconds": round(elapsed, 2),
             })
+        # A failed connector must not abort the whole crawl. The caller's
+        # next checkpoint persists this error together with completed work.
+        if source_id == "promoters":
+            state["_promoters_scan_incomplete"] = True
         if progress:
-            print(f"  !! {label}: error ({elapsed:.1f}s): {type(exc).__name__}", flush=True)
-        raise
+            print(f"  !! {label}: error ({elapsed:.1f}s): {type(exc).__name__}; se continuará", flush=True)
+        return []
 
     elapsed = time.perf_counter() - started
     if state is not None and entity_id and source_id:
