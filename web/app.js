@@ -10,7 +10,7 @@ const MONTHS_ES = [
 
 let allEvents = [];
 let bandsConfig = { defaults: {}, bands: [], promoters_and_festivals: [] };
-let statusInfo = { last_run_at: null, quotas: { daily: {}, monthly: {} }, tour_history: {} };
+let statusInfo = { last_run_at: null, quotas: { daily: {}, monthly: {} }, tour_history: {}, ai_diagnostics: {} };
 
 // Estado de filtros de bandas
 let selectedGenre = "ALL";
@@ -789,6 +789,23 @@ function renderSourceHealth() {
   }).join("")}</div>`;
 }
 
+function renderAIDiagnostics() {
+  const ai = statusInfo.ai_diagnostics || {};
+  const providers = Object.entries(ai.providers || {});
+  if (!Number(ai.attempts || 0) && !Number(ai.provider_failures || 0)) {
+    return '<p class="muted">Sin actividad de extracción IA registrada en la última ejecución.</p>';
+  }
+  return `
+    <div class="quota-row">
+      <div class="quota-head"><strong>Extracciones intentadas</strong><span>${Number(ai.attempts || 0)}</span></div>
+      <div class="quota-head"><strong>Respuestas con eventos</strong><span>${Number(ai.valid_responses || 0)}</span></div>
+      <div class="quota-head"><strong>Respuestas vacías válidas</strong><span>${Number(ai.empty_responses || 0)}</span></div>
+      <div class="quota-head"><strong>Fallos / proveedor no disponible</strong><span>${Number(ai.provider_failures || 0)}</span></div>
+      <div class="muted">Proveedores: ${providers.length ? providers.map(([name, count]) => `${escapeHtml(name)} (${Number(count)})`).join(", ") : "ninguno"} · Último: ${escapeHtml(ai.last_provider || "ninguno")}</div>
+    </div>
+  `;
+}
+
 function renderQuotas() {
   const container = document.getElementById("quotas-list");
   const daily = Object.entries((statusInfo.quotas && statusInfo.quotas.daily) || {});
@@ -801,6 +818,10 @@ function renderQuotas() {
         <span class="badge badge-info">Últimas 20 consultas</span>
       </div>
       ${renderSourceHealth()}
+    </article>
+    <article class="card">
+      <div class="card-head"><h2 class="band-name">Diagnóstico de IA</h2><span class="badge badge-info">Última ejecución</span></div>
+      ${renderAIDiagnostics()}
     </article>
     <article class="card">
       <div class="card-head">
