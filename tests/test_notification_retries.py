@@ -137,7 +137,7 @@ def test_failed_delivery_is_scheduled_and_not_marked_notified():
 def test_delivery_respects_telegram_message_pacing(monkeypatch):
     import src.main as main
 
-    ticks = iter([100.0, 100.0, 100.2, 100.2])
+    ticks = iter([100.0, 100.2, 100.2])
     monkeypatch.setattr(main.time, "perf_counter", lambda: next(ticks))
     sleeps = []
     events = [
