@@ -1175,3 +1175,51 @@ def test_runtime_snapshot_publishes_source_health_to_state_and_pwa(monkeypatch):
     assert persisted_state["source_health"] == state["source_health"]
     assert published_status["source_health"] == state["source_health"]
 
+def test_official_site_retries_when_one_tour_page_fails(monkeypatch):
+    from src.sources import official_site
+
+    class Response:
+        status_code = 200
+        text = "<html><body>No tour dates</body></html>"
+
+    def fake_get(url, **kwargs):
+        if url.endswith("/tour"):
+            raise TimeoutError("tour page unavailable")
+        return Response()
+
+    monkeypatch.setattr(official_site, "check_robots_txt", lambda url: True)
+    monkeypatch.setattr(official_site, "request_get", fake_get)
+
+    class DisabledAI:
+        def extract_events_from_text(self, **kwargs):
+            return [], None
+
+        def extract_events_from_poster(self, *args, **kwargs):
+            return [], None
+
+    class DummyQuota:
+        def __init__(self):
+            self.checked = []
+
+        def mark_checked(self, entity_id, source):
+            self.checked.append((entity_id, source))
+
+    band = {
+        "id": "band",
+        "name": "Band",
+        "aliases": [],
+        "exclude_keywords": [],
+        "sources": {
+            "official_url": "https://band.example/",
+            "tour_path_hints": ["/tour"],
+        },
+    }
+    state = {}
+    quota = DummyQuota()
+
+    assert official_site.check_official_site(
+        band, ["GLOBAL"], state, quota, DisabledAI()
+    ) == []
+    assert state["_official_site_scan_incomplete"] is True
+    assert quota.checked == []
+
