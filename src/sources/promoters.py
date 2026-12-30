@@ -69,8 +69,50 @@ def check_promoters_and_festivals(
                     link = entry.get("link", rss_url)
                     combined = f"{title}\n{summary}"
                     for band in bands:
-                        if _band_matches_text(band, combined) and has_tour_keywords(combined):
+                        if _band_matches_text(band, combined):
                             watch_regions = resolve_band_regions(band, defaults)
+
+                            # Promoter feeds may expose event metadata directly.
+                            # Use it without AI so structured events remain usable
+                            # in ZERO_COST_MODE.
+                            raw_date = entry.get("date_local") or entry.get("event_date") or entry.get("start_date")
+                            city = entry.get("city") or entry.get("event_city")
+                            if raw_date and city:
+                                from datetime import date
+                                try:
+                                    event_date = date.fromisoformat(str(raw_date)[:10])
+                                except ValueError:
+                                    event_date = None
+                                cc = entry.get("country_code") or entry.get("event_country") or prom.get("country")
+                                cc = str(cc).upper() if cc else None
+                                if event_date and region_matches(cc, watch_regions):
+                                    venue = entry.get("venue") or entry.get("event_venue")
+                                    collected.append({
+                                        "event_key": make_event_key(band["id"], event_date.isoformat(), str(city), venue),
+                                        "band_id": band["id"],
+                                        "band_name": band["name"],
+                                        "date_local": event_date.isoformat(),
+                                        "time_local": entry.get("time_local") or entry.get("event_time"),
+                                        "timezone": entry.get("timezone"),
+                                        "venue": venue,
+                                        "venue_address": entry.get("venue_address"),
+                                        "city": str(city).strip(),
+                                        "country_code": cc,
+                                        "status": entry.get("status") or "announced",
+                                        "price_min": entry.get("price_min"),
+                                        "price_max": entry.get("price_max"),
+                                        "currency": entry.get("currency"),
+                                        "ticket_url": entry.get("ticket_url") or link,
+                                        "source_type": "promoter_rss",
+                                        "source_url": link,
+                                        "confidence": 0.9,
+                                        "raw_evidence": f"[{prom_name}] {combined[:130]}",
+                                        "first_seen_at": utc_now_iso(),
+                                        "notified": False,
+                                    })
+
+                            if not has_tour_keywords(combined):
+                                continue
                             ai_events, _ = ai_router.extract_events_from_text(
                                 band_name=band["name"],
                                 raw_text=f"{prom_name}: {combined}",
