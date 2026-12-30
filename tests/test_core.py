@@ -989,7 +989,6 @@ def test_tour_keyword_detection_supports_non_english_announcements():
 
 
 def test_rss_downloads_configured_feeds_concurrently(monkeypatch):
-    from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier, Lock
     from src.sources import rss_feeds
 
