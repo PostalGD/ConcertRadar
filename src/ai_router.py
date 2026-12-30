@@ -63,6 +63,18 @@ def _gemini_free_tier_enabled() -> bool:
 
 def _cloudflare_free_tier_enabled() -> bool:
     return _env_flag("CLOUDFLARE_FREE_TIER_ENABLED", CLOUDFLARE_FREE_TIER_ENABLED)
+
+
+def _ollama_base_url() -> str:
+    return os.getenv("OLLAMA_BASE_URL", OLLAMA_BASE_URL).rstrip("/")
+
+
+def _ollama_model() -> str:
+    return os.getenv("OLLAMA_MODEL", OLLAMA_MODEL)
+
+
+def _gemini_model() -> str:
+    return os.getenv("GEMINI_MODEL", GEMINI_MODEL)
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b-instruct")
 OLLAMA_MAX_INPUT_CHARS = 6000
@@ -296,7 +308,7 @@ class FreeAIRouter:
         self._ollama_probe_at = now
         try:
             response = requests.get(
-                f"{OLLAMA_BASE_URL}/api/tags",
+                f"{_ollama_base_url()}/api/tags",
                 timeout=OLLAMA_PROBE_TIMEOUT_SECONDS,
             )
             self._ollama_is_available = response.status_code == 200
@@ -451,7 +463,7 @@ class FreeAIRouter:
         b64_img = base64.b64encode(image_bytes).decode("ascii")
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{GEMINI_MODEL}:generateContent"
+            f"{_gemini_model()}:generateContent"
         )
         payload = {
             "contents": [
@@ -536,9 +548,9 @@ class FreeAIRouter:
 
         try:
             response = requests.post(
-                f"{OLLAMA_BASE_URL}/api/chat",
+                f"{_ollama_base_url()}/api/chat",
                 json={
-                    "model": OLLAMA_MODEL,
+                    "model": _ollama_model(),
                     "messages": [
                         {"role": "system", "content": SYSTEM_PROMPT},
                         {
