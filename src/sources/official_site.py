@@ -279,19 +279,20 @@ def check_official_site(
 
     def _fetch_page(url: str):
         if not check_robots_txt(url):
-            return url, None
+            return url, None, True
         try:
             response = request_get(url, headers={"User-Agent": USER_AGENT}, timeout=12)
             if response.status_code != 200:
-                return url, None
-            return url, response
+                return url, None, False
+            return url, response, True
         except Exception:
-            return url, None
+            return url, None, False
 
     with ThreadPoolExecutor(max_workers=min(4, len(urls_to_check) or 1)) as executor:
         fetched_pages = list(executor.map(_fetch_page, urls_to_check))
 
-    for url, resp in fetched_pages:
+    scan_successful = all(successful for _url, _resp, successful in fetched_pages)
+    for url, resp, _successful in fetched_pages:
         if resp is None:
             continue
 
@@ -361,5 +362,7 @@ def check_official_site(
                 "notified": False,
             })
 
-    quota.mark_checked(band["id"], "official_site")
+    state["_official_site_scan_incomplete"] = not scan_successful
+    if scan_successful:
+        quota.mark_checked(band["id"], "official_site")
     return found_events
