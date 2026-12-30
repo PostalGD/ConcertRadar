@@ -13,6 +13,7 @@ Orquestador principal de Radar de Conciertos:
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
@@ -103,8 +104,13 @@ def sync_web_data(bands_cfg: dict, events_data: dict, quota: QuotaManager, state
     )
 
 
-def run_radar() -> dict:
-    """Ejecuta una pasada completa del radar y devuelve estadisticas de la ejecucion."""
+def _source_is_due(quota: QuotaManager, entity_id: str, source: str, interval_hours: int, force: bool) -> bool:
+    """Return whether a source should run, optionally bypassing its cooldown."""
+    return force or quota.is_due_for_check(entity_id, source, interval_hours)
+
+
+def run_radar(force: bool = False, notify: bool = True) -> dict:
+    """Ejecuta una pasada completa; force ignora cadencias y notify controla alertas."""
     load_dotenv(BASE_DIR / ".env")
 
     bands_cfg = load_json(BANDS_PATH, {"defaults": {}, "bands": []})
@@ -129,7 +135,7 @@ def run_radar() -> dict:
 
         # Resolver MusicBrainz MBID una sola vez si falta
         ext_ids = band.setdefault("external_ids", {})
-        if not ext_ids.get("musicbrainz_mbid") and quota.is_due_for_check(band_id, "musicbrainz_mbid", 168):
+        if not ext_ids.get("musicbrainz_mbid") and _source_is_due(quota, band_id, "musicbrainz_mbid", 168, force):
             mbid = resolve_musicbrainz_mbid(band["name"])
             # Persistir el intento incluso si no hay coincidencia evita repetir
             # consultas fallidas a MusicBrainz en cada ejecución del radar.
@@ -139,19 +145,19 @@ def run_radar() -> dict:
                 bands_modified = True
 
         # --- Fuentes de refresco rapido (segun prioridad: 8h / 24h / 48h) ---
-        if quota.is_due_for_check(band_id, "official_site", interval_h):
+        if _source_is_due(quota, band_id, "official_site", interval_h, force):
             collected_events.extend(check_official_site(band, watch_regions, state, quota, ai_router))
 
-        if quota.is_due_for_check(band_id, "rss", interval_h):
+        if _source_is_due(quota, band_id, "rss", interval_h, force):
             collected_events.extend(fetch_rss_events(band, watch_regions, state, quota, ai_router))
 
         # Explicitly configured iCalendar calendars are free and parsed locally.
-        if quota.is_due_for_check(band_id, "ical", interval_h):
+        if _source_is_due(quota, band_id, "ical", interval_h, force):
             collected_events.extend(fetch_ical_events(band, watch_regions, state, quota))
 
         # Zero-cost hard policy: only public/no-key sources are enabled by default.
         # Ticketmaster and YouTube require API keys/quotas; they are deliberately disabled.
-        if quota.is_due_for_check(band_id, "bluesky", interval_h):
+        if _source_is_due(quota, band_id, "bluesky", interval_h, force):
             collected_events.extend(fetch_bluesky_events(band, watch_regions, state, quota, ai_router))
 
         # --- Fuentes diarias / cada 24-48h (busqueda web gratuita) ---
@@ -160,7 +166,7 @@ def run_radar() -> dict:
         # Historical Setlist.fm enrichment is also disabled: API terms/limits may change.
 
     # 3. Revisar promotoras y festivales espanoles/configurados
-    if quota.is_due_for_check("global_promoters", "promoter_check", 8):
+    if _source_is_due(quota, "global_promoters", "promoter_check", 8, force):
         collected_events.extend(check_promoters_and_festivals(bands_cfg, state, quota, ai_router))
         quota.mark_checked("global_promoters", "promoter_check")
 
@@ -171,7 +177,7 @@ def run_radar() -> dict:
     # 5. Enviar alertas para eventos realmente nuevos (Telegram + respaldo Resend)
     notify_enabled = defaults.get("notify_on_new_event", True)
     sent_count = 0
-    if notify_enabled:
+    if notify and notify_enabled:
         pending = [ev for ev in merged_events if not ev.get("notified", False) and ev.get("status") != "cancelled"]
         for ev in pending:
             if send_telegram_message(format_event_message(ev)):
@@ -200,5 +206,17 @@ def run_radar() -> dict:
 
 
 if __name__ == "__main__":
-    summary = run_radar()
+    parser = argparse.ArgumentParser(description="Radar de Conciertos")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Ignora las cadencias y ejecuta todas las fuentes habilitadas.",
+    )
+    parser.add_argument(
+        "--no-notify",
+        action="store_true",
+        help="No envía alertas durante esta ejecución.",
+    )
+    args = parser.parse_args()
+    summary = run_radar(force=args.force, notify=not args.no_notify)
     print(json.dumps(summary, indent=2, ensure_ascii=False))
