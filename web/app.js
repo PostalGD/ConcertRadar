@@ -757,12 +757,50 @@ function renderQuotaBars(entries) {
   }).join("");
 }
 
+function renderSourceHealth() {
+  const health = statusInfo.source_health || {};
+  const rows = [];
+  for (const [entityId, sources] of Object.entries(health)) {
+    for (const [sourceId, record] of Object.entries(sources || {})) {
+      rows.push({ entityId, sourceId, ...(record || {}) });
+    }
+  }
+  rows.sort((a, b) => String(b.last_attempt_at || "").localeCompare(String(a.last_attempt_at || "")));
+  if (!rows.length) {
+    return '<p class="muted">Aún no hay diagnósticos de fuentes. Se rellenarán tras la próxima ejecución.</p>';
+  }
+  return `<div class="source-health-list">${rows.slice(0, 20).map((row) => {
+    const failed = row.status === "error";
+    const label = failed ? "Error" : "Consulta completada";
+    const detail = failed
+      ? (row.last_error || "Error sin detalle")
+      : `${Number(row.events_found || 0)} eventos coincidentes`;
+    const when = row.last_attempt_at ? new Date(row.last_attempt_at).toLocaleString("es-ES") : "Sin fecha";
+    return `
+      <div class="quota-row">
+        <div class="quota-head">
+          <strong>${escapeHtml(row.entityId)} · ${escapeHtml(row.sourceId)}</strong>
+          <span class="badge ${failed ? "badge-danger" : "badge-info"}">${label}</span>
+        </div>
+        <div class="muted">${escapeHtml(detail)} · ${escapeHtml(when)} · ${Number(row.duration_seconds || 0).toFixed(1)} s</div>
+      </div>
+    `;
+  }).join("")}</div>`;
+}
+
 function renderQuotas() {
   const container = document.getElementById("quotas-list");
   const daily = Object.entries((statusInfo.quotas && statusInfo.quotas.daily) || {});
   const monthly = Object.entries((statusInfo.quotas && statusInfo.quotas.monthly) || {});
 
   container.innerHTML = `
+    <article class="card">
+      <div class="card-head">
+        <h2 class="band-name">Diagnóstico de fuentes</h2>
+        <span class="badge badge-info">Últimas 20 consultas</span>
+      </div>
+      ${renderSourceHealth()}
+    </article>
     <article class="card">
       <div class="card-head">
         <h2 class="band-name">Cuotas Diarias (topes gratis)</h2>
