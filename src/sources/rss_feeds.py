@@ -63,6 +63,7 @@ def _process_rss_url(
     watch_regions: list[str],
     state: dict,
     ai_router: FreeAIRouter,
+    feed=None,
 ) -> list[dict[str, Any]]:
     """Procesa únicamente entradas RSS nuevas y conserva las que no pudo interpretar."""
     if not rss_url:
@@ -70,7 +71,8 @@ def _process_rss_url(
 
     # Let download/HTTP failures reach the caller. A failed feed must not be
     # mistaken for a successful empty feed or have its cadence acknowledged.
-    feed = parse_feed_url(rss_url)
+    if feed is None:
+        feed = parse_feed_url(rss_url)
 
     page_hashes = state.setdefault("page_hashes", {})
     pending_entries: list[tuple[dict, str, str]] = []
@@ -235,12 +237,31 @@ def fetch_rss_events(
         )
         feed_urls.append(news_rss)
 
-    # Preserve order while avoiding duplicate requests for repeated URLs.
-    # A single failed feed keeps the source due so it can be retried next run.
+    # Download independent feeds concurrently, then process them in configured
+    # order. Hash/state mutation and AI extraction remain sequential and race-free.
+    # A failed feed keeps the source due so it can be retried next run.
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    unique_urls = list(dict.fromkeys(feed_urls))
     successful = True
-    for rss_url in dict.fromkeys(feed_urls):
+    downloaded = {}
+    with ThreadPoolExecutor(max_workers=min(4, len(unique_urls) or 1)) as executor:
+        futures = {executor.submit(parse_feed_url, url): url for url in unique_urls}
+        for future in as_completed(futures):
+            url = futures[future]
+            try:
+                downloaded[url] = future.result()
+            except Exception:
+                successful = False
+
+    for rss_url in unique_urls:
+        feed = downloaded.get(rss_url)
+        if feed is None:
+            continue
         try:
-            events.extend(_process_rss_url(rss_url, band, watch_regions, state, ai_router))
+            events.extend(
+                _process_rss_url(rss_url, band, watch_regions, state, ai_router, feed=feed)
+            )
         except Exception:
             successful = False
 
