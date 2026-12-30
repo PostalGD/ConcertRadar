@@ -160,6 +160,11 @@ def fetch_bluesky_events(
     if not handle:
         return []
 
+    # Posts are unstructured prose. Do not fetch/hash them when no extractor
+    # is enabled: that would spend requests and could discard useful posts.
+    if not ai_router.text_extraction_available:
+        return []
+
     try:
         resp = requests.get(
             "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed",
