@@ -154,7 +154,8 @@ def test_delivery_respects_telegram_message_pacing(monkeypatch):
     )
 
     assert count == 2
-    assert sleeps == [0.8]
+    assert len(sleeps) == 1
+    assert abs(sleeps[0] - 0.8) < 1e-9
     assert all(event["notified"] for event in events)
 
 
