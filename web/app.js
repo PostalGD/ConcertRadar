@@ -780,7 +780,7 @@ function renderSourceHealth() {
       <div class="quota-row">
         <div class="quota-head">
           <strong>${escapeHtml(row.entityId)} · ${escapeHtml(row.sourceId)}</strong>
-          <span class="badge ${failed ? "badge-danger" : "badge-info"}">${label}</span>
+          <span class="badge ${failed ? "badge-cancelled" : "badge-info"}">${label}</span>
         </div>
         <div class="muted">${escapeHtml(detail)} · ${escapeHtml(when)} · ${Number(row.duration_seconds || 0).toFixed(1)} s</div>
       </div>
