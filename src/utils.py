@@ -391,3 +391,132 @@ def deduplicate_and_merge_events(
 
     merged = sorted(by_key.values(), key=lambda e: (e.get("distance_madrid_km") if e.get("distance_madrid_km") is not None else 999999.0, e.get("date_local") or "9999-99-99", e.get("band_name") or ""))
     return merged, newly_added
+
+
+def _ical_escape(value: object) -> str:
+    """Escapa texto según RFC 5545 para propiedades iCalendar TEXT."""
+    text = str(value or "")
+    text = text.replace("\\", "\\\\")
+    text = text.replace("\r\\n", "\\n").replace("\n", "\\n").replace("\r", "\\n")
+    return text.replace(";", "\\;").replace(",", "\\,")
+
+
+def _fold_ical_line(line: str) -> str:
+    """Pliega líneas a un máximo de 75 octetos UTF-8 (RFC 5545, sección 3.1)."""
+    chunks: list[str] = []
+    current = ""
+    current_bytes = 0
+    for char in line:
+        char_bytes = len(char.encode("utf-8"))
+        if current_bytes + char_bytes > 75:
+            chunks.append(current)
+            current = " " + char
+            current_bytes = 1 + char_bytes
+        else:
+            current += char
+            current_bytes += char_bytes
+    chunks.append(current)
+    return "\\r\\n".join(chunks)
+
+
+def export_ics_calendar(events: list[dict], output_path: str | Path) -> None:
+    """Exporta eventos a iCalendar sin inventar duración ni zona horaria.
+
+    Los eventos con fecha ISO YYYY-MM-DD se exportan como eventos de día completo.
+    Si existe time_local válido (HH:MM o HH:MM:SS), se exporta como hora local
+    flotante porque el esquema puede no incluir una zona IANA verificable.
+    Los registros con fecha inválida se omiten para no generar un calendario roto.
+    """
+    import os
+    import tempfile
+    from datetime import date, datetime, timezone
+
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Radar de Conciertos//ES",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+    ]
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+    for event in events or []:
+        raw_date = str(event.get("date_local") or "").strip()
+        try:
+            event_date = date.fromisoformat(raw_date)
+        except ValueError:
+            continue
+        if event_date.isoformat() != raw_date:
+            continue
+
+        event_lines = ["BEGIN:VEVENT"]
+        event_key = str(event.get("event_key") or "|".join((
+            str(event.get("band_id") or "unknown"),
+            raw_date,
+            str(event.get("city") or "unknown"),
+            str(event.get("venue") or ""),
+        )))
+        uid = hashlib.sha256(event_key.encode("utf-8")).hexdigest()
+        event_lines.append(f"UID:{uid}@radar-de-conciertos")
+        event_lines.append(f"DTSTAMP:{stamp}")
+
+        raw_time = str(event.get("time_local") or "").strip()
+        if raw_time:
+            parsed_time = None
+            for time_format in ("%H:%M", "%H:%M:%S"):
+                try:
+                    parsed_time = datetime.strptime(raw_time, time_format)
+                    break
+                except ValueError:
+                    continue
+            if parsed_time is None:
+                continue
+            event_lines.append(f"DTSTART:{event_date.strftime('%Y%m%d')}T{parsed_time.strftime('%H%M%S')}")
+        else:
+            event_lines.append(f"DTSTART;VALUE=DATE:{event_date.strftime('%Y%m%d')}")
+
+        summary = event.get("band_name") or event.get("band_id") or "Concierto"
+        event_lines.append(f"SUMMARY:{_ical_escape(summary)}")
+        location_parts = [
+            event.get("venue"),
+            event.get("venue_address"),
+            event.get("city"),
+            event.get("country_code"),
+        ]
+        location = ", ".join(str(part).strip() for part in location_parts if part and str(part).strip())
+        if location:
+            event_lines.append(f"LOCATION:{_ical_escape(location)}")
+
+        description_parts = []
+        if event.get("status"):
+            description_parts.append(f"Estado: {event['status']}")
+        if event.get("price_text"):
+            description_parts.append(f"Precio: {event['price_text']}")
+        if event.get("ticket_url"):
+            description_parts.append(f"Entradas: {event['ticket_url']}")
+        elif event.get("source_url"):
+            description_parts.append(f"Fuente: {event['source_url']}")
+        if description_parts:
+            event_lines.append(f"DESCRIPTION:{_ical_escape(chr(10).join(description_parts))}")
+        event_lines.append("END:VEVENT")
+        lines.extend(event_lines)
+
+    lines.append("END:VCALENDAR")
+    content = "\\r\\n".join(_fold_ical_line(line) for line in lines) + "\\r\\n"
+
+    target = Path(output_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp_name = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="", dir=target.parent,
+            prefix=f".{target.name}.", suffix=".tmp", delete=False,
+        ) as temp_file:
+            temp_name = temp_file.name
+            temp_file.write(content)
+            temp_file.flush()
+            os.fsync(temp_file.fileno())
+        os.replace(temp_name, target)
+    finally:
+        if temp_name and os.path.exists(temp_name):
+            os.unlink(temp_name)
