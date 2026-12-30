@@ -245,7 +245,10 @@ def check_promoters_and_festivals(
                 pass
 
         # 3. Si no tiene URL ni RSS propio, vigilar vía Google News RSS cruzando promotora + banda
-        if not rss_url and not site_url:
+        # Google News RSS only provides article metadata, not reliable concert
+        # date/city fields. Without an enabled text extractor this fallback cannot
+        # produce events, so avoid one network request per promoter/band pair.
+        if not rss_url and not site_url and ai_router.text_extraction_available:
             for band in bands:
                 query = f'"{prom_name}" "{band["name"]}"'
                 gn_url = f"https://news.google.com/rss/search?q={quote_plus(query)}&hl=es&gl=ES&ceid=ES:es"
