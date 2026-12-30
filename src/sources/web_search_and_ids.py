@@ -174,6 +174,10 @@ def _tavily_free_tier_enabled() -> bool:
     return os.getenv("TAVILY_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _serpapi_free_tier_enabled() -> bool:
+    return os.getenv("SERPAPI_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _serpapi_free_plan_has_quota(api_key: str) -> bool:
     """Fail closed unless SerpApi confirms an active $0 Free plan and remaining searches."""
     try:
@@ -284,7 +288,7 @@ def fetch_serpapi_events(
 ) -> list[dict[str, Any]]:
     """Chequeo semanal de respaldo con SerpApi (250 búsquedas/mes gratis)."""
     api_key = os.getenv("SERPAPI_API_KEY")
-    if not api_key or not quota.can_use("serpapi") or not _serpapi_free_plan_has_quota(api_key):
+    if not _serpapi_free_tier_enabled() or not api_key or not quota.can_use("serpapi") or not _serpapi_free_plan_has_quota(api_key):
         return []
 
     query = f'"{band["name"]}" (tour OR concert OR live OR festival OR tickets OR 公演) dates'
