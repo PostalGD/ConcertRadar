@@ -142,4 +142,6 @@ class QuotaManager:
     def mark_checked(self, entity_id: str, source_name: str) -> None:
         """Guarda la fecha/hora actual de revisión para entity_id y source_name."""
         entity_checks = self.state["last_checked"].setdefault(entity_id, {})
-        entity_checks[source_name] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        # Sub-second precision lets _run_source distinguish a fresh acknowledgement
+        # from a previous check that happened in the same wall-clock second.
+        entity_checks[source_name] = datetime.now(timezone.utc).isoformat()
