@@ -490,7 +490,7 @@ def render_ics_calendar(events: list[dict]) -> str:
         lines.extend(event_lines)
 
     lines.append("END:VCALENDAR")
-    return "\\r\\n".join(_fold_ical_line(line) for line in lines) + "\\r\\n"
+    return "\r\n".join(_fold_ical_line(line) for line in lines) + "\r\n"
 
 
 def export_ics_calendar(events: list[dict], output_path: str | Path) -> None:
