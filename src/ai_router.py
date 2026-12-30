@@ -20,7 +20,12 @@ from typing import Any
 
 import requests
 
-ZERO_COST_MODE = True  # Hard stop: no model provider calls, billing surprises or paid fallbacks.
+ZERO_COST_MODE = True  # Blocks every provider except the explicitly enabled Groq Free tier.
+GROQ_FREE_TIER_ENABLED = True
+GROQ_MODEL = "openai/gpt-oss-120b"
+GROQ_MIN_REQUEST_INTERVAL_SECONDS = 7.5
+GROQ_MAX_INPUT_CHARS = 4000
+GROQ_MAX_COMPLETION_TOKENS = 600
 
 SYSTEM_PROMPT = (
     "Eres un extractor de fechas de conciertos. Analiza el texto o imagen y devuelve "
@@ -68,18 +73,17 @@ def _extract_json_array(raw_text: str) -> list[dict[str, Any]]:
 class FreeAIRouter:
     """Ejecuta extracción de conciertos probando proveedores gratuitos en cascada."""
 
-    def __init__(self, timeout: int = 25, quota_manager=None):
+    def __init__(self, timeout: int = 25, quota_manager=None, persist_quota=None):
         self.timeout = timeout
         self.quota_manager = quota_manager
+        self.persist_quota = persist_quota
+        self._last_groq_request_at: float | None = None
 
     @property
     def text_extraction_available(self) -> bool:
         """True only when text extraction is enabled and at least one provider key exists."""
-        if ZERO_COST_MODE:
-            return False
-        # Groq is the only text provider enabled by this zero-surprise path.
-        # Other credentials must never silently activate a potentially billable provider.
-        return bool(os.getenv("GROQ_API_KEY"))
+        # Groq Free is the only automatically enabled text provider.
+        return GROQ_FREE_TIER_ENABLED and bool(os.getenv("GROQ_API_KEY"))
 
     def extract_events_from_text(
         self,
@@ -91,14 +95,14 @@ class FreeAIRouter:
         Extrae conciertos desde texto sucio (HTML, RSS, resultados de búsqueda).
         Devuelve (lista_de_eventos, nombre_del_proveedor_usado).
         """
-        if not raw_text or not raw_text.strip() or ZERO_COST_MODE:
+        if not raw_text or not raw_text.strip() or not self.text_extraction_available:
             return [], None
 
         excludes = ", ".join(exclude_keywords or []) or "ninguna"
         user_prompt = (
             f"Banda objetivo: {band_name}\n"
             f"Ignorar si pertenece a bandas homónimas: {excludes}\n\n"
-            f"Contenido a analizar:\n{raw_text[:12000]}"
+            f"Contenido a analizar:\n{raw_text[:GROQ_MAX_INPUT_CHARS]}"
         )
 
         providers = [
@@ -204,32 +208,49 @@ class FreeAIRouter:
 
     def _call_groq_text(self, user_prompt: str) -> str | None:
         api_key = os.getenv("GROQ_API_KEY")
-        if not api_key:
+        if not GROQ_FREE_TIER_ENABLED or not api_key or self.quota_manager is None:
             return None
-        # Both models are documented by Groq. Keep the fallback within the same
-        # provider so credentials for other services cannot trigger paid requests.
-        for model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b"):
-            # The crawler always injects its persistent quota manager. Count every
-            # attempted request, including HTTP failures, to avoid underestimating use.
-            if self.quota_manager is not None:
-                if not self.quota_manager.can_use("groq"):
-                    return None
-                self.quota_manager.record_usage("groq")
+
+        # 8 RPM ceiling. The daily quota is reserved and persisted before
+        # the request, so a process crash cannot refund consumed allowance.
+        import time
+
+        if self._last_groq_request_at is not None:
+            elapsed = time.monotonic() - self._last_groq_request_at
+            remaining = GROQ_MIN_REQUEST_INTERVAL_SECONDS - elapsed
+            if remaining > 0:
+                time.sleep(remaining)
+
+        if not self.quota_manager.can_use("groq"):
+            return None
+        self.quota_manager.record_usage("groq")
+        if self.persist_quota is not None:
+            self.persist_quota()
+        self._last_groq_request_at = time.monotonic()
+
+        try:
             resp = requests.post(
                 "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},
                 json={
-                    "model": model,
+                    "model": GROQ_MODEL,
                     "messages": [
                         {"role": "system", "content": SYSTEM_PROMPT},
-                        {"role": "user", "content": user_prompt},
+                        {"role": "user", "content": user_prompt[:GROQ_MAX_INPUT_CHARS]},
                     ],
                     "temperature": 0.1,
+                    "max_completion_tokens": GROQ_MAX_COMPLETION_TOKENS,
                 },
                 timeout=self.timeout,
             )
-            if resp.status_code == 200:
+        except requests.RequestException:
+            return None
+        if resp.status_code == 200:
+            try:
                 return resp.json()["choices"][0]["message"]["content"]
+            except (KeyError, IndexError, TypeError):
+                return None
+        # No model fallback on 429: it would spend another organization request.
         return None
 
     def _call_cloudflare_text(self, user_prompt: str) -> str | None:
