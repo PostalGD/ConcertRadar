@@ -11,6 +11,9 @@ from datetime import datetime, timezone
 
 # Topes duros conservadores por debajo del límite oficial gratuito
 DAILY_LIMITS = {
+    # Groq Free organization limit is 100 requests/day; reserve 20 for manual tests
+    # and other projects sharing the same organization.
+    "groq": 80,
     "ticketmaster": 4500,   # Límite oficial: 5.000/día
     "youtube_units": 9500,  # Límite oficial: 10.000 unidades/día
     "youtube_search": 90,   # Límite oficial: 100 search.list/día
