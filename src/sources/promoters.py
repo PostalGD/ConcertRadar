@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from typing import Any
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urljoin, urlparse
 
 import feedparser
 import requests
@@ -95,6 +95,31 @@ def _extract_structured_promoter_event(
         "first_seen_at": utc_now_iso(),
         "notified": False,
     }
+
+
+
+def _discover_feed_urls(html: str, page_url: str) -> list[str]:
+    """Discover only RSS/Atom feeds explicitly advertised by HTML alternate links."""
+    soup = BeautifulSoup(html, "html.parser")
+    discovered: list[str] = []
+    accepted_types = {
+        "application/rss+xml",
+        "application/atom+xml",
+        "application/rdf+xml",
+    }
+    for tag in soup.find_all("link", href=True):
+        rel = tag.get("rel") or []
+        rel_values = [str(value).lower() for value in (rel if isinstance(rel, list) else [rel])]
+        mime = str(tag.get("type") or "").split(";", 1)[0].strip().lower()
+        if "alternate" not in rel_values or mime not in accepted_types:
+            continue
+        candidate = urljoin(page_url, str(tag["href"]).strip())
+        parsed = urlparse(candidate)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            continue
+        if candidate not in discovered:
+            discovered.append(candidate)
+    return discovered
 
 
 def _extract_promoter_jsonld_events(
@@ -264,6 +289,32 @@ def check_promoters_and_festivals(
                 resp = requests.get(site_url, headers={"User-Agent": USER_AGENT}, timeout=15)
                 if resp.status_code == 200:
                     soup = BeautifulSoup(resp.text, "html.parser")
+                    # Discover RSS/Atom only when the official page advertises it.
+                    # Keep feed URLs in state so the same feed is not fetched twice per run.
+                    discovered_feeds = _discover_feed_urls(resp.text, site_url)
+                    for discovered_url in discovered_feeds:
+                        if not check_robots_txt(discovered_url):
+                            continue
+                        try:
+                            feed = feedparser.parse(discovered_url)
+                            for entry in (feed.entries or [])[:25]:
+                                title = entry.get("title", "")
+                                summary = entry.get("summary", "")
+                                link = entry.get("link", discovered_url)
+                                combined = f"{title}\\n{summary}"
+                                for band in bands:
+                                    if not _band_matches_text(band, combined):
+                                        continue
+                                    watch_regions = resolve_band_regions(band, defaults)
+                                    structured_event = _extract_structured_promoter_event(
+                                        entry, band, prom, link, combined, watch_regions
+                                    )
+                                    if structured_event is not None:
+                                        structured_event["source_type"] = "promoter_discovered_rss"
+                                        collected.append(structured_event)
+                        except Exception:
+                            continue
+
                     structured_found = False
                     for band in bands:
                         watch_regions = resolve_band_regions(band, defaults)
