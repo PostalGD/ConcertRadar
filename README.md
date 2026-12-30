@@ -111,9 +111,11 @@ Los feeds RSS y Atom configurados, los feeds descubiertos en promotoras y los fe
 
 ## IA opcional y control de costes
 
-La extracción semántica de texto está habilitada exclusivamente mediante Groq Free (`GROQ_FREE_TIER_ENABLED = True`). `ZERO_COST_MODE = True` sigue bloqueando Gemini/OCR, transcripción y cualquier proveedor distinto de Groq. Tener otras claves en `.env` no activa esos servicios. Radar usa `openai/gpt-oss-120b` sin fallback a un segundo modelo ante errores o 429.
+La extracción semántica de texto utiliza Groq Free cuando su presupuesto interno está disponible y, como respaldo, Ollama local cuando el servidor de localhost responde. `ZERO_COST_MODE = True` sigue bloqueando proveedores con riesgo de facturación, OCR cloud y transcripción. Tener otras claves en `.env` no activa esos servicios.
 
-Groq publica límites para el plan Free por organización y modelo. Los límites exactos deben comprobarse en el panel de la cuenta. No actualices al plan Developer ni configures facturación para Radar. Si se alcanza un límite Free, el conector debe tratar el error como temporal y dejar el origen pendiente, no cambiar a un proveedor de pago.
+Ollama es opcional: se configura con `OLLAMA_ENABLED=true`, `OLLAMA_BASE_URL=http://127.0.0.1:11434` y `OLLAMA_MODEL=qwen3:4b-instruct`. Radar comprueba `/api/tags` con timeout corto y cachea el resultado durante 30 segundos para no sondear localhost en cada extracción. Las peticiones de inferencia usan `/api/chat`, respuesta JSON, entrada limitada a 6.000 caracteres, salida limitada a 500 tokens y timeout de 90 segundos. No se reserva cuota cloud para Ollama. Si no está instalado, apagado o no responde, Radar continúa con las fuentes deterministas y Groq cuando esté disponible.
+
+Groq usa `openai/gpt-oss-120b` sin fallback a un segundo modelo ante errores o 429; si falla, la cadena puede continuar con Ollama local. No actualices al plan Developer ni configures facturación para Radar.
 
 
 ### Límites internos de Groq Free
