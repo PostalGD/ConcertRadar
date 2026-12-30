@@ -37,6 +37,64 @@ def _band_matches_text(band: dict, text: str) -> bool:
     return any(n.lower() in low for n in names if n)
 
 
+
+def _extract_structured_promoter_event(
+    entry: dict,
+    band: dict,
+    promoter: dict,
+    link: str,
+    combined: str,
+    watch_regions: list[str],
+) -> dict[str, Any] | None:
+    """Build an event only from explicit, valid event metadata in a promoter feed."""
+    from datetime import date
+
+    raw_date = entry.get("date_local") or entry.get("event_date") or entry.get("start_date")
+    raw_city = entry.get("city") or entry.get("event_city")
+    if not raw_date or not raw_city:
+        return None
+
+    try:
+        event_date = date.fromisoformat(str(raw_date)[:10])
+    except (TypeError, ValueError):
+        return None
+
+    city = str(raw_city).strip()
+    if not city:
+        return None
+
+    raw_country = entry.get("country_code") or entry.get("event_country") or promoter.get("country")
+    country_code = str(raw_country).strip().upper() if raw_country else None
+    if country_code and len(country_code) != 2:
+        country_code = None
+    if not region_matches(country_code, watch_regions):
+        return None
+
+    venue = entry.get("venue") or entry.get("event_venue")
+    return {
+        "event_key": make_event_key(band["id"], event_date.isoformat(), city, venue),
+        "band_id": band["id"],
+        "band_name": band["name"],
+        "date_local": event_date.isoformat(),
+        "time_local": entry.get("time_local") or entry.get("event_time"),
+        "timezone": entry.get("timezone"),
+        "venue": venue,
+        "venue_address": entry.get("venue_address"),
+        "city": city,
+        "country_code": country_code,
+        "status": entry.get("status") or "announced",
+        "price_min": entry.get("price_min"),
+        "price_max": entry.get("price_max"),
+        "currency": entry.get("currency"),
+        "ticket_url": entry.get("ticket_url") or link,
+        "source_type": "promoter_rss",
+        "source_url": link,
+        "confidence": 0.9,
+        "raw_evidence": f"[{promoter.get('name') or promoter.get('id') or 'promoter'}] {combined[:130]}",
+        "first_seen_at": utc_now_iso(),
+        "notified": False,
+    }
+
 def check_promoters_and_festivals(
     bands_cfg: dict,
     state: dict,
@@ -71,52 +129,17 @@ def check_promoters_and_festivals(
                     for band in bands:
                         if _band_matches_text(band, combined):
                             page_hashes = state.setdefault("page_hashes", {})
-                            entry_content_hash = compute_hash("\\n".join((str(link), str(title), str(summary))))
+                            entry_content_hash = compute_hash("\n".join((str(link), str(title), str(summary))))
                             entry_hash = f"promoter-rss:{prom_id}:{band['id']}:{entry_content_hash}"
                             if entry_hash in page_hashes:
                                 continue
                             watch_regions = resolve_band_regions(band, defaults)
-                            structured_added = False
-
-                            # Promoter feeds may expose event metadata directly.
-                            # Use it without AI so structured events remain usable
-                            # in ZERO_COST_MODE.
-                            raw_date = entry.get("date_local") or entry.get("event_date") or entry.get("start_date")
-                            city = entry.get("city") or entry.get("event_city")
-                            if raw_date and city:
-                                from datetime import date
-                                try:
-                                    event_date = date.fromisoformat(str(raw_date)[:10])
-                                except ValueError:
-                                    event_date = None
-                                cc = entry.get("country_code") or entry.get("event_country") or prom.get("country")
-                                cc = str(cc).upper() if cc else None
-                                if event_date and region_matches(cc, watch_regions):
-                                    venue = entry.get("venue") or entry.get("event_venue")
-                                    collected.append({
-                                        "event_key": make_event_key(band["id"], event_date.isoformat(), str(city), venue),
-                                        "band_id": band["id"],
-                                        "band_name": band["name"],
-                                        "date_local": event_date.isoformat(),
-                                        "time_local": entry.get("time_local") or entry.get("event_time"),
-                                        "timezone": entry.get("timezone"),
-                                        "venue": venue,
-                                        "venue_address": entry.get("venue_address"),
-                                        "city": str(city).strip(),
-                                        "country_code": cc,
-                                        "status": entry.get("status") or "announced",
-                                        "price_min": entry.get("price_min"),
-                                        "price_max": entry.get("price_max"),
-                                        "currency": entry.get("currency"),
-                                        "ticket_url": entry.get("ticket_url") or link,
-                                        "source_type": "promoter_rss",
-                                        "source_url": link,
-                                        "confidence": 0.9,
-                                        "raw_evidence": f"[{prom_name}] {combined[:130]}",
-                                        "first_seen_at": utc_now_iso(),
-                                        "notified": False,
-                                    })
-                                    structured_added = True
+                            structured_event = _extract_structured_promoter_event(
+                                entry, band, prom, link, combined, watch_regions
+                            )
+                            structured_added = structured_event is not None
+                            if structured_event is not None:
+                                collected.append(structured_event)
 
                             if not has_tour_keywords(combined):
                                 if structured_added:
