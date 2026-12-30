@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-import requests
+from src.http_client import request_get
 
 from src.ai_router import FreeAIRouter
 from src.quota_manager import QuotaManager
@@ -53,7 +53,7 @@ def fetch_youtube_events(
         else:
             params["forHandle"] = handle.lstrip("@")
 
-        ch_resp = requests.get(
+        ch_resp = request_get(
             "https://www.googleapis.com/youtube/v3/channels",
             params=params,
             timeout=10,
@@ -68,7 +68,7 @@ def fetch_youtube_events(
         uploads_id = items[0]["contentDetails"]["relatedPlaylists"]["uploads"]
 
         # 2) Leer últimos 5 vídeos de esa playlist (1 unidad)
-        pl_resp = requests.get(
+        pl_resp = request_get(
             "https://www.googleapis.com/youtube/v3/playlistItems",
             params={"part": "snippet", "playlistId": uploads_id, "maxResults": 5, "key": api_key},
             timeout=10,
@@ -166,7 +166,7 @@ def fetch_bluesky_events(
         return []
 
     try:
-        resp = requests.get(
+        resp = request_get(
             "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed",
             params={"actor": handle.lstrip("@"), "limit": 10},
             timeout=10,
