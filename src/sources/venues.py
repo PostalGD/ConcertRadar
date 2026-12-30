@@ -150,6 +150,7 @@ def check_venues(
                     hashes[key] = utc_now_iso()
                     events.append(event)
 
+    state["_venues_scan_incomplete"] = not successful
     if successful:
         quota.mark_checked("global_venues", "venue_check")
     if progress:
