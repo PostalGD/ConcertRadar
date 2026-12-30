@@ -71,6 +71,19 @@ class FreeAIRouter:
     def __init__(self, timeout: int = 25):
         self.timeout = timeout
 
+    @property
+    def text_extraction_available(self) -> bool:
+        """True only when text extraction is enabled and at least one provider key exists."""
+        if ZERO_COST_MODE:
+            return False
+        return any(os.getenv(key) for key in (
+            "GEMINI_API_KEY",
+            "GROQ_API_KEY",
+            "CLOUDFLARE_API_TOKEN",
+            "MISTRAL_API_KEY",
+            "OPENROUTER_API_KEY",
+        ))
+
     def extract_events_from_text(
         self,
         band_name: str,
