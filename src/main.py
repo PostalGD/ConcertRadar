@@ -372,7 +372,13 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
                 bands_modified = True
 
         # --- Fuentes de refresco rapido (segun prioridad: 8h / 24h / 48h) ---
-        if _source_is_due(quota, band_id, "official_site", interval_h, force):
+        # Las marcas last_checked heredadas no incluyen evidencia de ejecucion.
+        # Si hay URL oficial pero falta source_health, hacemos una primera pasada
+        # instrumentada; despues vuelve a aplicarse la cadencia normal.
+        official_url = (band.get("sources") or {}).get("official_url")
+        official_health = (state.get("source_health") or {}).get(band_id, {}).get("official_site")
+        official_needs_audited_scan = bool(official_url) and not isinstance(official_health, dict)
+        if official_needs_audited_scan or _source_is_due(quota, band_id, "official_site", interval_h, force):
             collected_events.extend(_run_source(
                 "Web oficial",
                 lambda: check_official_site(band, watch_regions, state, quota, ai_router),
