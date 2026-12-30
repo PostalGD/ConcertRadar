@@ -211,8 +211,11 @@ class FreeAIRouter:
         if not GROQ_FREE_TIER_ENABLED or not api_key or self.quota_manager is None:
             return None
 
-        # 8 RPM ceiling. The daily quota is reserved and persisted before
-        # the request, so a process crash cannot refund consumed allowance.
+        # Check quota BEFORE pacing: once the daily budget is exhausted,
+        # extraction must fail fast rather than sleeping 15 seconds per item.
+        if not self.quota_manager.can_use("groq"):
+            return None
+
         import time
 
         if self._last_groq_request_at is not None:
@@ -221,6 +224,7 @@ class FreeAIRouter:
             if remaining > 0:
                 time.sleep(remaining)
 
+        # Re-check after pacing in case another caller consumed the shared quota.
         if not self.quota_manager.can_use("groq"):
             return None
         self.quota_manager.record_usage("groq")
