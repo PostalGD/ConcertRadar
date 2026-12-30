@@ -55,7 +55,7 @@ def _youtube_responses():
 def test_youtube_candidates_are_not_hashed_when_ai_provider_fails(monkeypatch):
     monkeypatch.setenv("YOUTUBE_API_KEY", "test-key")
     responses = iter(_youtube_responses())
-    monkeypatch.setattr(social, "request_get", lambda *args, **kwargs: next(responses))
+    monkeypatch.setattr(social.requests, "get", lambda *args, **kwargs: next(responses))
     state = {}
     quota = DummyQuota()
 
