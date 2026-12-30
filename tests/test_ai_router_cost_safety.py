@@ -15,12 +15,19 @@ def test_text_extraction_requires_groq_key_only(monkeypatch):
     assert FreeAIRouter().text_extraction_available is True
 
 
-def test_zero_cost_mode_blocks_groq_even_with_key(monkeypatch):
+def test_zero_cost_mode_allows_only_explicit_groq_free_exception(monkeypatch):
     monkeypatch.setattr(ai_router_module, "ZERO_COST_MODE", True)
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
 
+    # ZERO_COST_MODE remains the hard stop for paid-risk providers; Groq Free
+    # is the sole explicit exception and is independently quota-gated.
+    router = FreeAIRouter()
+    assert router.text_extraction_available is True
+    assert router.extract_events_from_text("Band", "concert announcement") == ([], None)
+
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", False)
     assert FreeAIRouter().text_extraction_available is False
-    assert FreeAIRouter().extract_events_from_text("Band", "concert announcement") == ([], None)
 
 
 def test_text_extraction_does_not_fall_through_to_other_providers(monkeypatch):
