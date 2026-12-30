@@ -140,6 +140,7 @@ El conector solo descarga vídeos cuando Groq u Ollama están disponibles para i
 El catálogo admite una lista opcional `venues` en `config/bands.json`. Cada sala puede declarar `id`, `name`, `city`, `country`, `address`, `timezone`, `url` y/o `rss_url`. Radar consulta únicamente las URLs configuradas o los feeds RSS/Atom anunciados explícitamente por la página mediante enlaces HTML `rel="alternate"`.
 
 - Los feeds se filtran por nombre y alias de las bandas activas.
+- Las páginas JSON-LD se cachean por sala y banda: una banda añadida posteriormente sigue analizándose aunque la página no haya cambiado. Los eventos se clasifican como `venue_jsonld`.
 - La fecha del concierto debe venir en un campo explícito (`date_local`, `event_date` o `start_date)); nunca se reutiliza la fecha de publicación de una noticia.
 - El JSON-LD Schema.org/Event se acepta únicamente cuando identifica expresamente a la banda en el evento/performer.
 - Se respeta `robots.txt`, se deduplican entradas por contenido y los fallos de descarga no adelantan la cadencia global de salas.
