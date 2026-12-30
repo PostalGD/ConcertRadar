@@ -937,3 +937,15 @@ def test_promoter_site_discovers_and_ingests_advertised_rss_feed(monkeypatch):
     assert events[0]["venue"] == "Festsaal Kreuzberg"
     assert events[0]["source_type"] == "promoter_discovered_rss"
     assert any(key.startswith("promoter-discovered-rss:") for key in state["page_hashes"])
+
+
+def test_source_is_due_force_bypasses_cooldown_without_mutating_quota():
+    from src.main import _source_is_due
+
+    class CoolingQuota:
+        def is_due_for_check(self, entity_id, source, interval_hours):
+            return False
+
+    quota = CoolingQuota()
+    assert _source_is_due(quota, "band", "rss", 24, force=False) is False
+    assert _source_is_due(quota, "band", "rss", 24, force=True) is True
