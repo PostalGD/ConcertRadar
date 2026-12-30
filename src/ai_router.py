@@ -45,21 +45,21 @@ SYSTEM_PROMPT = (
     "merchandising de un concierto pasado, crónicas sin datos verificables de una actuación "
     "y menciones incidentales que no demuestren que la banda actuó o actuará en ese evento. "
     "No inventes fechas, ciudades ni salas; si el texto no aporta evidencia suficiente, devuelve []. "
-    "Cada objeto debe tener exactamente estas claves:\\n"
-    "- date_local: 'YYYY-MM-DD' (obligatorio)\\n"
-    "- time_local: 'HH:MM' o null\\n"
-    "- timezone: ej. 'Europe/Madrid' o null\\n"
-    "- venue: nombre de la sala/festival o null\\n"
-    "- venue_address: dirección postal de la sala si aparece o null\\n"
-    "- city: ciudad (obligatorio)\\n"
-    "- country_code: código ISO de 2 letras (ej. 'ES', 'DE', 'US') o null\\n"
-    "- status: 'announced' | 'cancelled' | 'postponed'\\n"
-    "- price_min: número (precio mínimo de entrada) o null\\n"
-    "- price_max: número (precio máximo de entrada) o null\\n"
-    "- currency: código ISO de moneda (ej. 'EUR', 'USD', 'GBP') o null\\n"
-    "- ticket_url: URL de entradas o null\\n"
-    "- confidence: número entre 0.0 y 1.0\\n"
-    "- raw_evidence: fragmento breve (máx. 160 caracteres) que demuestra la actuación\\n"
+    "Cada objeto debe tener exactamente estas claves:\n"
+    "- date_local: 'YYYY-MM-DD' (obligatorio)\n"
+    "- time_local: 'HH:MM' o null\n"
+    "- timezone: ej. 'Europe/Madrid' o null\n"
+    "- venue: nombre de la sala/festival o null\n"
+    "- venue_address: dirección postal de la sala si aparece o null\n"
+    "- city: ciudad (obligatorio)\n"
+    "- country_code: código ISO de 2 letras (ej. 'ES', 'DE', 'US') o null\n"
+    "- status: 'announced' | 'cancelled' | 'postponed'\n"
+    "- price_min: número (precio mínimo de entrada) o null\n"
+    "- price_max: número (precio máximo de entrada) o null\n"
+    "- currency: código ISO de moneda (ej. 'EUR', 'USD', 'GBP') o null\n"
+    "- ticket_url: URL de entradas o null\n"
+    "- confidence: número entre 0.0 y 1.0\n"
+    "- raw_evidence: fragmento breve (máx. 160 caracteres) que demuestra la actuación\n"
 )
 
 
@@ -150,7 +150,7 @@ class FreeAIRouter:
 
     def _record_provider_error(self, provider: str, reason: str) -> None:
         """Keep a short, secret-free explanation of the latest provider failure."""
-        safe_reason = str(reason).replace("\\n", " ")[:200]
+        safe_reason = str(reason).replace("\n", " ")[:200]
         # Keep the first failure in the cascade: later unavailable fallback
         # providers must not hide the actionable local Ollama error.
         if not self._diagnostics.get("last_error"):
@@ -475,7 +475,7 @@ class FreeAIRouter:
             return None
 
         # No model fallback on 429: it would spend another organization request.
-        response_text = str(getattr(resp, "text", "") or "").replace("\\n", " ")[:160]
+        response_text = str(getattr(resp, "text", "") or "").replace("\n", " ")[:160]
         self._diagnostics["last_groq_error"] = (
             f"HTTP {resp.status_code}" + (f": {response_text}" if response_text else "")
         )
