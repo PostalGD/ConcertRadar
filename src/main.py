@@ -462,7 +462,8 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             state.pop("_official_site_scan_incomplete", None)
             state.pop("_official_site_scan_blocked_urls", None)
 
-        if _source_is_due(quota, band_id, "rss", interval_h, force):
+        rss_has_configured_feeds = bool(band_sources.get("google_alerts_rss") or band_sources.get("rss_feeds"))
+        if (rss_has_configured_feeds or ai_router.text_extraction_available) and _source_is_due(quota, band_id, "rss", interval_h, force):
             collected_events.extend(_run_source(
                 "RSS/Atom",
                 lambda: fetch_rss_events(band, watch_regions, state, quota, ai_router),
@@ -478,14 +479,14 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             ))
 
         # Public YouTube Atom feeds require no API key or Data API quota.
-        if (band_sources.get("youtube_channel_id") or band_sources.get("youtube_handle")) and _source_is_due(quota, band_id, "youtube_rss", interval_h, force):
+        if ai_router.text_extraction_available and (band_sources.get("youtube_channel_id") or band_sources.get("youtube_handle")) and _source_is_due(quota, band_id, "youtube_rss", interval_h, force):
             collected_events.extend(_run_source(
                 "YouTube RSS",
                 lambda: fetch_youtube_rss_events(band, watch_regions, state, quota, ai_router),
                 progress, state, band_id, "youtube_rss",
             ))
 
-        if band_sources.get("bluesky_handle") and _source_is_due(quota, band_id, "bluesky", interval_h, force):
+        if ai_router.text_extraction_available and band_sources.get("bluesky_handle") and _source_is_due(quota, band_id, "bluesky", interval_h, force):
             collected_events.extend(_run_source(
                 "Bluesky",
                 lambda: fetch_bluesky_events(band, watch_regions, state, quota, ai_router),
@@ -494,7 +495,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
 
         # Optional official APIs with published no-cost quotas. They remain
         # dormant until the user supplies their keys; hard local limits apply.
-        if os.getenv("YOUTUBE_API_KEY") and (band_sources.get("youtube_channel_id") or band_sources.get("youtube_handle")) and _source_is_due(quota, band_id, "youtube", interval_h, force):
+        if ai_router.text_extraction_available and os.getenv("YOUTUBE_API_KEY") and (band_sources.get("youtube_channel_id") or band_sources.get("youtube_handle")) and _source_is_due(quota, band_id, "youtube", interval_h, force):
             collected_events.extend(_run_source(
                 "YouTube Data API",
                 lambda: fetch_youtube_events(band, watch_regions, state, quota, ai_router),
@@ -510,7 +511,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
 
         # --- Búsqueda web de refuerzo, con cuotas gratuitas y cadencia semanal ---
         # Tavily Free: 1.000 créditos/mes sin tarjeta; activación explícita.
-        if os.getenv("TAVILY_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"} and os.getenv("TAVILY_API_KEY") and _source_is_due(quota, band_id, "tavily", 168, force):
+        if ai_router.text_extraction_available and os.getenv("TAVILY_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"} and os.getenv("TAVILY_API_KEY") and _source_is_due(quota, band_id, "tavily", 168, force):
             collected_events.extend(_run_source(
                 "Tavily Free",
                 lambda: fetch_tavily_events(band, watch_regions, quota, ai_router),
@@ -518,7 +519,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             ))
 
         # SerpApi Free: verify the account is actually on the $0 plan before searching.
-        if os.getenv("SERPAPI_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"} and os.getenv("SERPAPI_API_KEY") and _source_is_due(quota, band_id, "serpapi", 168, force):
+        if ai_router.text_extraction_available and os.getenv("SERPAPI_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"} and os.getenv("SERPAPI_API_KEY") and _source_is_due(quota, band_id, "serpapi", 168, force):
             collected_events.extend(_run_source(
                 "SerpApi Free",
                 lambda: fetch_serpapi_events(band, watch_regions, quota, ai_router),
