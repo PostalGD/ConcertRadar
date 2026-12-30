@@ -420,16 +420,8 @@ def _fold_ical_line(line: str) -> str:
     return "\r\n".join(chunks)
 
 
-def export_ics_calendar(events: list[dict], output_path: str | Path) -> None:
-    """Exporta eventos a iCalendar sin inventar duración ni zona horaria.
-
-    Los eventos con fecha ISO YYYY-MM-DD se exportan como eventos de día completo.
-    Si existe time_local válido (HH:MM o HH:MM:SS), se exporta como hora local
-    flotante porque el esquema puede no incluir una zona IANA verificable.
-    Los registros con fecha inválida se omiten para no generar un calendario roto.
-    """
-    import os
-    import tempfile
+def render_ics_calendar(events: list[dict]) -> str:
+    """Construye el calendario iCalendar en memoria para publicarlo en un lote."""
     from datetime import date, datetime, timezone
 
     lines = [
@@ -478,12 +470,7 @@ def export_ics_calendar(events: list[dict], output_path: str | Path) -> None:
 
         summary = event.get("band_name") or event.get("band_id") or "Concierto"
         event_lines.append(f"SUMMARY:{_ical_escape(summary)}")
-        location_parts = [
-            event.get("venue"),
-            event.get("venue_address"),
-            event.get("city"),
-            event.get("country_code"),
-        ]
+        location_parts = [event.get("venue"), event.get("venue_address"), event.get("city"), event.get("country_code")]
         location = ", ".join(str(part).strip() for part in location_parts if part and str(part).strip())
         if location:
             event_lines.append(f"LOCATION:{_ical_escape(location)}")
@@ -503,9 +490,16 @@ def export_ics_calendar(events: list[dict], output_path: str | Path) -> None:
         lines.extend(event_lines)
 
     lines.append("END:VCALENDAR")
-    content = "\r\n".join(_fold_ical_line(line) for line in lines) + "\r\n"
+    return "\\r\\n".join(_fold_ical_line(line) for line in lines) + "\\r\\n"
+
+
+def export_ics_calendar(events: list[dict], output_path: str | Path) -> None:
+    """Exporta un calendario iCalendar mediante reemplazo atómico individual."""
+    import os
+    import tempfile
 
     target = Path(output_path)
+    content = render_ics_calendar(events)
     target.parent.mkdir(parents=True, exist_ok=True)
     temp_name = None
     try:
