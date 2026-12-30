@@ -82,3 +82,23 @@ def test_ollama_disabled_does_not_probe_localhost(monkeypatch):
         lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not probe")),
     )
     assert FreeAIRouter().text_extraction_available is False
+
+def test_malformed_groq_json_falls_back_to_ollama(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    router = FreeAIRouter(quota_manager=SimpleNamespace(can_use=lambda _: True))
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    calls = []
+    monkeypatch.setattr(router, "_call_groq_text", lambda prompt: "not valid json")
+    monkeypatch.setattr(
+        router,
+        "_call_ollama_text",
+        lambda prompt: calls.append(prompt) or '[{"date_local":"2027-07-18","city":"Berlin"}]',
+    )
+
+    events, provider = router.extract_events_from_text("Parannoul", "Tour date: Berlin")
+
+    assert provider == "ollama-qwen3-4b"
+    assert events[0]["city"] == "Berlin"
+    assert calls
