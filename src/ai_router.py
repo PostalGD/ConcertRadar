@@ -405,13 +405,20 @@ class FreeAIRouter:
 
     def _call_groq_text(self, user_prompt: str) -> str | None:
         api_key = os.getenv("GROQ_API_KEY")
-        if not GROQ_FREE_TIER_ENABLED or not api_key or self.quota_manager is None:
+        if not GROQ_FREE_TIER_ENABLED:
+            self._diagnostics["last_groq_error"] = "Groq Free is disabled by configuration"
+            return None
+        if not api_key:
+            self._diagnostics["last_groq_error"] = "GROQ_API_KEY is not configured"
+            return None
+        if self.quota_manager is None:
+            self._diagnostics["last_groq_error"] = "quota manager is not configured"
             return None
 
         # Check quota BEFORE pacing: once the daily budget is exhausted,
         # extraction must fail fast rather than sleeping 15 seconds per item.
         if not self.quota_manager.can_use("groq"):
-            self._record_provider_error("groq-gpt-oss", "daily quota exhausted")
+            self._diagnostics["last_groq_error"] = "daily quota exhausted"
             return None
 
         import time
@@ -424,6 +431,7 @@ class FreeAIRouter:
 
         # Re-check after pacing in case another caller consumed the shared quota.
         if not self.quota_manager.can_use("groq"):
+            self._diagnostics["last_groq_error"] = "daily quota exhausted while waiting for request pacing"
             return None
         self.quota_manager.record_usage("groq")
         if self.persist_quota is not None:
@@ -445,14 +453,26 @@ class FreeAIRouter:
                 },
                 timeout=self.timeout,
             )
-        except requests.RequestException:
+        except requests.RequestException as exc:
+            self._diagnostics["last_groq_error"] = f"{type(exc).__name__}: {exc}"
             return None
         if resp.status_code == 200:
             try:
-                return resp.json()["choices"][0]["message"]["content"]
-            except (KeyError, IndexError, TypeError):
+                content = resp.json()["choices"][0]["message"]["content"]
+            except (KeyError, IndexError, TypeError, ValueError) as exc:
+                self._diagnostics["last_groq_error"] = f"invalid API response: {type(exc).__name__}"
                 return None
+            if isinstance(content, str) and content.strip():
+                self._diagnostics["last_groq_error"] = None
+                return content
+            self._diagnostics["last_groq_error"] = "API returned empty message content"
+            return None
+
         # No model fallback on 429: it would spend another organization request.
+        response_text = str(getattr(resp, "text", "") or "").replace("\\n", " ")[:160]
+        self._diagnostics["last_groq_error"] = (
+            f"HTTP {resp.status_code}" + (f": {response_text}" if response_text else "")
+        )
         return None
 
     def _call_cloudflare_text(self, user_prompt: str) -> str | None:
