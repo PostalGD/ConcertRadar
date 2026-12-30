@@ -7,6 +7,7 @@ Conector de RSS (100 % gratis, sin API key):
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import quote_plus
 
@@ -25,6 +26,25 @@ from src.utils import (
     region_matches,
     utc_now_iso,
 )
+
+
+GOOGLE_NEWS_LOCALES = (
+    ("en", "US", "US:en"),
+    ("en", "GB", "GB:en"),
+    ("es", "ES", "ES:es"),
+    ("de", "DE", "DE:de"),
+    ("fr", "FR", "FR:fr"),
+    ("ja", "JP", "JP:ja"),
+    ("ko", "KR", "KR:ko"),
+)
+
+
+def _google_news_locale_for_band(band_id: str, day_number: int | None = None) -> tuple[str, str, str]:
+    """Rotate each band's Google News edition daily across seven major markets."""
+    if day_number is None:
+        day_number = datetime.now(timezone.utc).date().toordinal()
+    stable_offset = sum(ord(char) for char in str(band_id))
+    return GOOGLE_NEWS_LOCALES[(day_number + stable_offset) % len(GOOGLE_NEWS_LOCALES)]
 
 
 def _rss_entry_hash(band_id: str, entry: dict, link: str) -> str:
@@ -205,8 +225,14 @@ def fetch_rss_events(
     # Keep explicitly configured RSS feeds active because they may expose structured
     # event fields that the deterministic parser above can consume.
     if ai_router.text_extraction_available:
-        news_query = sources.get("google_news_query") or f'"{band["name"]}" (tour OR concert OR concierto)'
-        news_rss = f"https://news.google.com/rss/search?q={quote_plus(news_query)}&hl=es&gl=ES&ceid=ES:es"
+        news_query = sources.get("google_news_query") or (
+            f'"{band["name"]}" (tour OR concert OR concierto OR tournée OR konzert OR 公演 OR 콘서트)'
+        )
+        hl, gl, ceid = _google_news_locale_for_band(band["id"])
+        news_rss = (
+            "https://news.google.com/rss/search?"
+            f"q={quote_plus(news_query)}&hl={hl}&gl={gl}&ceid={gl}:{hl}"
+        )
         feed_urls.append(news_rss)
 
     # Preserve order while avoiding duplicate requests for repeated URLs.
