@@ -1109,8 +1109,7 @@ def test_run_source_persists_completed_empty_result(monkeypatch):
     assert record["last_error"] is None
 
 
-def test_run_source_persists_error_without_swallowing_exception():
-    import pytest
+def test_run_source_records_error_and_allows_crawl_to_continue():
     from src.main import _run_source
 
     state = {}
@@ -1118,10 +1117,23 @@ def test_run_source_persists_error_without_swallowing_exception():
     def fail():
         raise TimeoutError("feed timed out")
 
-    with pytest.raises(TimeoutError, match="feed timed out"):
-        _run_source("RSS", fail, False, state, "band", "rss")
+    result = _run_source("RSS", fail, False, state, "band", "rss")
 
+    assert result == []
     record = state["source_health"]["band"]["rss"]
     assert record["status"] == "error"
     assert record["last_error"] == "TimeoutError: feed timed out"
     assert record["last_attempt_at"]
+    assert record["duration_seconds"] >= 0
+
+
+def test_run_source_marks_global_promoter_scan_incomplete_on_error():
+    from src.main import _run_source
+
+    state = {}
+
+    def fail():
+        raise TimeoutError("promoter timed out")
+
+    assert _run_source("Promoters", fail, False, state, "global", "promoters") == []
+    assert state["_promoters_scan_incomplete"] is True
