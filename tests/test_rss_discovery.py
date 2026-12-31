@@ -57,3 +57,31 @@ def test_bands_with_existing_events_keep_single_locale_scan(monkeypatch):
     )
 
     assert len(urls) == 1
+
+def test_zero_event_discovery_adds_aliases_to_custom_news_query(monkeypatch):
+    urls = []
+
+    def fake_parse(url):
+        urls.append(url)
+        return SimpleNamespace(entries=[])
+
+    monkeypatch.setattr(rss, "parse_feed_url", fake_parse)
+    quota = DummyQuota()
+    band = {
+        "id": "band",
+        "name": "Stage Name",
+        "aliases": ["Japanese Name", "Old Name"],
+        "sources": {
+            "google_news_query": '"Stage Name" (tour OR concert OR tickets)'
+        },
+    }
+
+    rss.fetch_rss_events(
+        band, ["GLOBAL"], {}, quota, DummyAI(), discovery_mode=True
+    )
+
+    assert len(urls) == 3
+    assert all("Japanese+Name" in url or "Japanese%20Name" in url for url in urls)
+    assert all("Old+Name" in url or "Old%20Name" in url for url in urls)
+    assert all("tickets" in url for url in urls)
+
