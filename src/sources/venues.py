@@ -8,6 +8,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from bs4 import BeautifulSoup
+
 from src.http_client import parse_feed_url, request_get
 from src.quota_manager import QuotaManager
 from src.sources.promoters import (
