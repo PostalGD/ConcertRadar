@@ -63,10 +63,13 @@ def enrich_setlistfm_history(band: dict, state: dict, quota: QuotaManager) -> bo
     api_key = os.getenv("SETLISTFM_API_KEY")
     ext_ids = band.setdefault("external_ids", {})
     mbid = ext_ids.get("setlistfm_mbid") or ext_ids.get("musicbrainz_mbid")
-    if not api_key or not mbid:
+    if not api_key or not mbid or not quota.can_use("setlistfm"):
         return False
 
     try:
+        # Count before sending so timeouts and server errors cannot be retried
+        # without consuming the project's conservative request budget.
+        quota.record_usage("setlistfm")
         resp = requests.get(
             f"https://api.setlist.fm/rest/1.0/artist/{mbid}/setlists",
             params={"p": 1},
@@ -77,10 +80,10 @@ def enrich_setlistfm_history(band: dict, state: dict, quota: QuotaManager) -> bo
             },
             timeout=12,
         )
-        quota.mark_checked(band["id"], "setlistfm")
         if resp.status_code != 200:
             return False
         data = resp.json()
+        quota.mark_checked(band["id"], "setlistfm")
         setlists = data.get("setlist") or []
         history_items: list[dict[str, Any]] = []
         seen_keys: set[str] = set()
