@@ -611,7 +611,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             print(f"[3b/5] Salas y agendas ({venue_count} configuradas)...", flush=True)
         collected_events.extend(_run_source(
             "Salas/agendas",
-            lambda: check_venues(bands_cfg, state, quota, progress=progress),
+            lambda: check_venues(bands_cfg, state, quota, ai_router=ai_router, progress=progress),
             progress, state, "global", "venues",
         ))
         state.pop("_venues_scan_incomplete", None)
