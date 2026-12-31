@@ -257,10 +257,12 @@ def fetch_tinysearch_events(
     query = f'"{band["name"]}" (tour OR concert OR live OR festival OR tickets OR 公演) dates'
     try:
         quota.record_usage("tinyfetch")
-        resp = requests.post(
-            "https://api.tinyfish.io/v1/search",
-            headers={"Authorization": f"Bearer {api_key}"},
-            json={"query": query, "num_results": 5},
+        # TinyFish's current TinySearch API is a GET endpoint at
+        # api.search.tinyfish.ai and authenticates with X-API-Key.
+        resp = requests.get(
+            "https://api.search.tinyfish.ai",
+            headers={"X-API-Key": api_key},
+            params={"query": query, "location": "US", "language": "en"},
             timeout=15,
         )
         if resp.status_code != 200:
