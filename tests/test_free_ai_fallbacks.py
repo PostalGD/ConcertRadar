@@ -65,6 +65,18 @@ def test_ollama_empty_result_gets_one_gemini_second_opinion(monkeypatch):
 
     assert provider == "gemini-flash-lite"
     assert events[0]["city"] == "Berlin"
+    diagnostics = router.get_diagnostics()
+    assert diagnostics["provider_readiness"]["gemini"] == {
+        "enabled": True,
+        "key_present": True,
+        "quota_available": True,
+        "cooldown_active": False,
+        "selected": True,
+    }
+    assert diagnostics["provider_calls"] == {
+        "ollama-qwen3-4b": 1,
+        "gemini-flash-lite": 1,
+    }
 
 
 def test_ollama_empty_result_does_not_spend_groq_quota_without_cloud_second_opinion(monkeypatch):
