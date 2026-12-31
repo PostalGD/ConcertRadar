@@ -363,3 +363,23 @@ def test_ollama_does_not_attempt_uninstalled_fallback(monkeypatch):
 
     assert router._call_ollama_text("concert announcement") is None
     assert calls == ["qwen3.5:4b"]
+
+
+
+def test_ollama_probe_caches_installed_model_names(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    monkeypatch.setattr(
+        ai_router_module.requests,
+        "get",
+        lambda *args, **kwargs: SimpleNamespace(
+            status_code=200,
+            json=lambda: {"models": [
+                {"name": "qwen3.5:4b"},
+                {"name": "qwen3:4b-instruct"},
+            ]},
+        ),
+    )
+    router = FreeAIRouter()
+
+    assert router._ollama_available() is True
+    assert router._ollama_installed_models == {"qwen3.5:4b", "qwen3:4b-instruct"}
