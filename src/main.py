@@ -305,6 +305,25 @@ def _run_source(
     blocked_urls = state.get(blocked_key) or [] if state is not None and blocked_key else []
     partial = incomplete or bool(blocked_urls)
     if state is not None and entity_id and source_id:
+        # A stale pre-existing cadence marker is not proof that this attempt
+        # completed. Connectors with explicit acknowledgement must refresh it.
+        acknowledgement_required = {
+            "official_site", "ical", "youtube_rss", "bluesky",
+            "youtube", "ticketmaster", "tavily", "serpapi",
+        }
+        current_check = (
+            (state.get("last_checked") or {})
+            .get(entity_id, {})
+            .get(source_id)
+        )
+        if (
+            not partial
+            and source_id in acknowledgement_required
+            and previous_check is not None
+            and current_check == previous_check
+        ):
+            partial = True
+
         record = state.setdefault("source_health", {}).setdefault(entity_id, {}).setdefault(source_id, {})
         try:
             failures = max(0, int(record.get("failure_count", 0) or 0))
