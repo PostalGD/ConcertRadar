@@ -99,6 +99,7 @@ OLLAMA_MAX_COMPLETION_TOKENS = int(os.getenv("OLLAMA_MAX_COMPLETION_TOKENS", "40
 OLLAMA_RETRY_COMPLETION_TOKENS = int(os.getenv("OLLAMA_RETRY_COMPLETION_TOKENS", "8192"))
 OLLAMA_CONTEXT_TOKENS = int(os.getenv("OLLAMA_CONTEXT_TOKENS", "8192"))
 OLLAMA_PROBE_TIMEOUT_SECONDS = 1.5
+OLLAMA_FALLBACK_MODELS = ("qwen3:4b-instruct",)
 OLLAMA_REQUEST_TIMEOUT_SECONDS = float(os.getenv("OLLAMA_REQUEST_TIMEOUT_SECONDS", "180"))
 OLLAMA_FAILURE_COOLDOWN_SECONDS = 60
 
@@ -274,6 +275,7 @@ class FreeAIRouter:
         self._cloudflare_cooldown_until = 0.0
         self._ollama_probe_at: float | None = None
         self._ollama_is_available = False
+        self._ollama_installed_models: set[str] = set()
         self._ollama_cooldown_until = 0.0
         self._diagnostics = {
             "attempts": 0,
@@ -331,6 +333,15 @@ class FreeAIRouter:
                 timeout=OLLAMA_PROBE_TIMEOUT_SECONDS,
             )
             self._ollama_is_available = response.status_code == 200
+            if self._ollama_is_available:
+                try:
+                    model_rows = response.json().get("models") or []
+                    self._ollama_installed_models = {
+                        str(row.get("name") or row.get("model") or "").strip()
+                        for row in model_rows if isinstance(row, dict)
+                    }
+                except (ValueError, TypeError, AttributeError):
+                    self._ollama_installed_models = set()
         except requests.RequestException as exc:
             self._ollama_is_available = False
             self._diagnostics["last_ollama_error"] = f"{type(exc).__name__}: {exc}"
@@ -610,7 +621,7 @@ class FreeAIRouter:
     # --- Implementaciones individuales de proveedores gratis ---
 
     def _call_ollama_text(self, user_prompt: str) -> str | None:
-        """Extract locally with thinking and one bounded retry after truncation/invalid JSON."""
+        """Try the configured local model, then an already-installed compatible fallback."""
         if not _ollama_enabled():
             self._diagnostics["last_ollama_error"] = "Ollama is disabled by configuration"
             return None
@@ -619,87 +630,100 @@ class FreeAIRouter:
                 self._diagnostics["last_ollama_error"] = "Ollama availability probe failed or is in cooldown"
             return None
 
+        import time
+
         first_budget = _ollama_int_setting("OLLAMA_MAX_COMPLETION_TOKENS", OLLAMA_MAX_COMPLETION_TOKENS)
         retry_budget = _ollama_int_setting("OLLAMA_RETRY_COMPLETION_TOKENS", OLLAMA_RETRY_COMPLETION_TOKENS)
         context_tokens = _ollama_int_setting("OLLAMA_CONTEXT_TOKENS", OLLAMA_CONTEXT_TOKENS)
         input_limit = _ollama_int_setting("OLLAMA_MAX_INPUT_CHARS", OLLAMA_MAX_INPUT_CHARS)
         request_timeout = _ollama_float_setting("OLLAMA_REQUEST_TIMEOUT_SECONDS", OLLAMA_REQUEST_TIMEOUT_SECONDS)
-        budgets = [first_budget]
-        if retry_budget > first_budget:
-            budgets.append(retry_budget)
 
-        for attempt, token_budget in enumerate(budgets, start=1):
-            try:
-                response = requests.post(
-                    f"{_ollama_base_url()}/api/chat",
-                    json={
-                        "model": _ollama_model(),
-                        "messages": [
-                            {"role": "system", "content": SYSTEM_PROMPT},
-                            {
-                                "role": "user",
-                                "content": user_prompt[:input_limit],
+        configured_model = _ollama_model()
+        installed = self._ollama_installed_models
+        candidate_models = [configured_model]
+        for fallback_model in OLLAMA_FALLBACK_MODELS:
+            if fallback_model not in candidate_models and (not installed or fallback_model in installed):
+                candidate_models.append(fallback_model)
+        if installed:
+            candidate_models = [model for model in candidate_models if model in installed]
+        if not candidate_models:
+            self._diagnostics["last_ollama_error"] = (
+                f"none of the configured local models are installed: {configured_model}"
+            )
+            return None
+
+        last_failure = "no response returned"
+        for model_index, model_name in enumerate(candidate_models):
+            budgets = [first_budget]
+            if retry_budget > first_budget:
+                budgets.append(retry_budget)
+            for attempt, token_budget in enumerate(budgets, start=1):
+                try:
+                    response = requests.post(
+                        f"{_ollama_base_url()}/api/chat",
+                        json={
+                            "model": model_name,
+                            "messages": [
+                                {"role": "system", "content": SYSTEM_PROMPT},
+                                {"role": "user", "content": user_prompt[:input_limit]},
+                            ],
+                            "stream": False,
+                            "think": False,
+                            "format": OLLAMA_EVENT_SCHEMA,
+                            "options": {
+                                "temperature": 0.0,
+                                "num_predict": token_budget,
+                                "num_ctx": context_tokens,
                             },
-                        ],
-                        "stream": False,
-                        "think": False,  # Thinking consumed the full generation budget before JSON was emitted.
-                        "format": OLLAMA_EVENT_SCHEMA,
-                        "options": {
-                            "temperature": 0.1,
-                            "num_predict": token_budget,
-                            "num_ctx": context_tokens,
+                            "keep_alive": "30m",
                         },
-                        "keep_alive": "30m",
-                    },
-                    timeout=request_timeout,
+                        timeout=request_timeout,
+                    )
+                    if response.status_code != 200:
+                        last_failure = f"{model_name}: HTTP {response.status_code}: {response.text[:120]}"
+                        break
+                    data = response.json()
+                    message = data.get("message") or {}
+                    content = message.get("content")
+                    done_reason = str(data.get("done_reason") or "").lower()
+                    valid_json = False
+                    if isinstance(content, str) and content.strip():
+                        _events, valid_json = _parse_json_array(content)
+                        if valid_json and done_reason != "length":
+                            self._diagnostics["last_ollama_error"] = None
+                            self._diagnostics["ollama_model_used"] = model_name
+                            self._diagnostics["ollama_attempts"] = attempt
+                            self._diagnostics["ollama_eval_tokens"] = data.get("eval_count")
+                            self._diagnostics["ollama_done_reason"] = done_reason or None
+                            return content
+                        last_failure = (
+                            f"{model_name}: invalid JSON response"
+                            if not valid_json else f"{model_name}: generation reached token limit"
+                        )
+                    elif done_reason == "length":
+                        last_failure = f"{model_name}: generation reached token limit before producing content"
+                    else:
+                        last_failure = f"{model_name}: empty chat content; response keys={list(data)[:8]}"
+                    if done_reason == "length" and attempt < len(budgets):
+                        self._diagnostics["ollama_retries"] = self._diagnostics.get("ollama_retries", 0) + 1
+                        continue
+                    break
+                except (requests.RequestException, ValueError, TypeError) as exc:
+                    last_failure = f"{model_name}: {type(exc).__name__}: {exc}"
+                    break
+            if model_index + 1 < len(candidate_models):
+                self._diagnostics["ollama_model_fallbacks"] = (
+                    self._diagnostics.get("ollama_model_fallbacks", 0) + 1
                 )
-                if response.status_code != 200:
-                    import time
-                    self._diagnostics["last_ollama_error"] = f"HTTP {response.status_code}: {response.text[:160]}"
-                    self._ollama_cooldown_until = time.monotonic() + OLLAMA_FAILURE_COOLDOWN_SECONDS
-                    self._ollama_probe_at = None
-                    return None
-
-                data = response.json()
-                message = data.get("message") or {}
-                content = message.get("content")
-                done_reason = str(data.get("done_reason") or "").lower()
-                valid_json = False
-                if isinstance(content, str) and content.strip():
-                    _events, valid_json = _parse_json_array(content)
-                    if valid_json and done_reason != "length":
-                        self._diagnostics["last_ollama_error"] = None
-                        self._diagnostics["ollama_attempts"] = attempt
-                        self._diagnostics["ollama_eval_tokens"] = data.get("eval_count")
-                        self._diagnostics["ollama_done_reason"] = done_reason or None
-                        return content
-                    failure = "invalid JSON response" if not valid_json else "generation reached token limit"
-                elif done_reason == "length":
-                    failure = "generation reached token limit before producing content"
-                else:
-                    failure = f"empty chat content; response keys={list(data)[:8]}"
-
-                self._diagnostics["last_ollama_error"] = (
-                    f"{failure} (attempt {attempt}/{len(budgets)}, budget={token_budget})"
-                )
-                if attempt < len(budgets) and (done_reason == "length" or not content or not valid_json):
-                    self._diagnostics["ollama_retries"] = self._diagnostics.get("ollama_retries", 0) + 1
-                    continue
-                return None
-
-            except (requests.RequestException, ValueError, TypeError) as exc:
-                import time
-                self._diagnostics["last_ollama_error"] = f"{type(exc).__name__}: {exc}"
-                self._ollama_cooldown_until = time.monotonic() + OLLAMA_FAILURE_COOLDOWN_SECONDS
-                self._ollama_probe_at = None
-                return None
-
+        self._diagnostics["last_ollama_error"] = last_failure
+        self._ollama_cooldown_until = time.monotonic() + OLLAMA_FAILURE_COOLDOWN_SECONDS
+        self._ollama_probe_at = None
         return None
 
     def _call_gemini_text(self, user_prompt: str) -> str | None:
         """Use Gemini only when explicitly enabled for a free-tier project."""
         api_key = os.getenv("GEMINI_API_KEY")
-        if not GEMINI_FREE_TIER_ENABLED:
+        if not _gemini_free_tier_enabled():
             self._diagnostics["last_gemini_error"] = "Gemini free-tier provider is disabled"
             return None
         if not api_key or self.quota_manager is None:
@@ -725,7 +749,7 @@ class FreeAIRouter:
 
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{GEMINI_MODEL}:generateContent"
+            f"{_gemini_model()}:generateContent"
         )
         payload = {
             "contents": [{"parts": [{"text": f"{SYSTEM_PROMPT}\n\n{user_prompt[:GEMINI_MAX_INPUT_CHARS]}"}]}],
