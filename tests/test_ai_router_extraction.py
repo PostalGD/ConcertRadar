@@ -89,3 +89,47 @@ def test_groq_http_failure_is_preserved_in_diagnostics(monkeypatch):
     assert router.get_diagnostics()["last_groq_error"] == (
         'HTTP 429: {"error":"rate limit"}'
     )
+
+
+def test_long_page_empty_result_gets_two_bounded_local_followup_passes(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    calls = []
+
+    event = {
+        "date_local": "2027-07-18",
+        "time_local": None,
+        "timezone": None,
+        "venue": "Astra Kulturhaus",
+        "venue_address": None,
+        "city": "Berlin",
+        "country_code": "DE",
+        "status": "announced",
+        "price_min": None,
+        "price_max": None,
+        "currency": None,
+        "ticket_url": None,
+        "confidence": 0.95,
+        "raw_evidence": "Parannoul live in Berlin on July 18, 2027",
+    }
+
+    def fake_extract(prompt):
+        calls.append(prompt)
+        return "[]" if len(calls) == 1 else __import__("json").dumps([event])
+
+    monkeypatch.setattr(router, "_call_ollama_text", fake_extract)
+    raw_text = (
+        "Unrelated biography and page navigation. " * 220
+        + "\\n2027-07-18 — Berlin — Parannoul live at Astra Kulturhaus."
+        + (" More unrelated page content. " * 220)
+    )
+
+    events, provider = router.extract_events_from_text("Parannoul", raw_text)
+
+    assert len(calls) == 2  # initial compacted pass + first alternate window
+    assert provider == "ollama-qwen3-4b"
+    assert events[0]["city"] == "Berlin"
+    diagnostics = router.get_diagnostics()
+    assert diagnostics["followup_passes"] == 1
+    assert diagnostics["followup_events_found"] == 1
