@@ -1,6 +1,6 @@
 import json
 
-from src.sources.official_site import extract_jsonld_events
+from src.sources.official_site import extract_jsonld_events, extract_tabular_tour_events, _parse_explicit_date
 
 
 def _html(event):
@@ -100,3 +100,63 @@ def test_jsonld_keeps_event_when_performer_is_not_provided():
     )
 
     assert len(events) == 1
+
+
+def test_explicit_date_parser_supports_numeric_and_english_spanish_month_dates():
+    assert _parse_explicit_date("2027-07-18") == "2027-07-18"
+    assert _parse_explicit_date("18.07.2027") == "2027-07-18"
+    assert _parse_explicit_date("18 Jul 2027") == "2027-07-18"
+    assert _parse_explicit_date("July 18, 2027") == "2027-07-18"
+    assert _parse_explicit_date("18 julio 2027") == "2027-07-18"
+    assert _parse_explicit_date("18 Jul") is None
+    assert _parse_explicit_date("2027-02-30") is None
+
+
+def test_tour_table_extracts_explicit_date_city_and_venue_without_ai():
+    html = """
+    <table>
+      <thead><tr><th>Date</th><th>City</th><th>Venue</th></tr></thead>
+      <tbody>
+        <tr><td>18 Jul 2027</td><td>Berlin</td><td>Astra Kulturhaus</td></tr>
+        <tr><td>22.07.2027</td><td>Paris</td><td>Le Trabendo</td></tr>
+      </tbody>
+    </table>
+    """
+
+    events = extract_tabular_tour_events(
+        html, _band(), "https://band.example/tour"
+    )
+
+    assert [(event["date_local"], event["city"], event["venue"]) for event in events] == [
+        ("2027-07-18", "Berlin", "Astra Kulturhaus"),
+        ("2027-07-22", "Paris", "Le Trabendo"),
+    ]
+    assert all(event["source_type"] == "official_site_table" for event in events)
+    assert all(event["confidence"] == 0.88 for event in events)
+
+
+def test_tour_table_requires_explicit_place_and_does_not_infer_year():
+    html = """
+    <table>
+      <tr><th>Date</th><th>City</th><th>Venue</th></tr>
+      <tr><td>18 Jul</td><td>Berlin</td><td>Astra Kulturhaus</td></tr>
+      <tr><td>2027-07-18</td><td></td><td>Astra Kulturhaus</td></tr>
+    </table>
+    """
+
+    assert extract_tabular_tour_events(
+        html, _band(), "https://band.example/tour"
+    ) == []
+
+
+def test_generic_news_table_is_not_mistaken_for_a_tour_table():
+    html = """
+    <table>
+      <tr><th>Date</th><th>City</th><th>Headline</th></tr>
+      <tr><td>2027-07-18</td><td>Berlin</td><td>Local news</td></tr>
+    </table>
+    """
+
+    assert extract_tabular_tour_events(
+        html, _band(), "https://band.example/news"
+    ) == []
