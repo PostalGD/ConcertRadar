@@ -76,11 +76,14 @@ def _ollama_model() -> str:
 def _gemini_model() -> str:
     return os.getenv("GEMINI_MODEL", GEMINI_MODEL)
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b-instruct")
-OLLAMA_MAX_INPUT_CHARS = 6000
-OLLAMA_MAX_COMPLETION_TOKENS = 500
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
+OLLAMA_MAX_INPUT_CHARS = int(os.getenv("OLLAMA_MAX_INPUT_CHARS", "6000"))
+OLLAMA_MAX_COMPLETION_TOKENS = int(os.getenv("OLLAMA_MAX_COMPLETION_TOKENS", "4096"))
+OLLAMA_RETRY_COMPLETION_TOKENS = int(os.getenv("OLLAMA_RETRY_COMPLETION_TOKENS", "8192"))
+OLLAMA_CONTEXT_TOKENS = int(os.getenv("OLLAMA_CONTEXT_TOKENS", "8192"))
+OLLAMA_THINKING_ENABLED = os.getenv("OLLAMA_THINKING_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
 OLLAMA_PROBE_TIMEOUT_SECONDS = 1.5
-OLLAMA_REQUEST_TIMEOUT_SECONDS = 45
+OLLAMA_REQUEST_TIMEOUT_SECONDS = float(os.getenv("OLLAMA_REQUEST_TIMEOUT_SECONDS", "180"))
 OLLAMA_FAILURE_COOLDOWN_SECONDS = 60
 
 SYSTEM_PROMPT = (
@@ -542,8 +545,8 @@ class FreeAIRouter:
     # --- Implementaciones individuales de proveedores gratis ---
 
     def _call_ollama_text(self, user_prompt: str) -> str | None:
-        """Extract concert data locally; no cloud request or provider quota is used."""
-        if not OLLAMA_ENABLED:
+        """Extract locally with thinking and one bounded retry after truncation/invalid JSON."""
+        if not _ollama_enabled():
             self._diagnostics["last_ollama_error"] = "Ollama is disabled by configuration"
             return None
         if not self._ollama_available():
@@ -551,48 +554,76 @@ class FreeAIRouter:
                 self._diagnostics["last_ollama_error"] = "Ollama availability probe failed or is in cooldown"
             return None
 
-        try:
-            response = requests.post(
-                f"{_ollama_base_url()}/api/chat",
-                json={
-                    "model": _ollama_model(),
-                    "messages": [
-                        {"role": "system", "content": SYSTEM_PROMPT},
-                        {
-                            "role": "user",
-                            "content": user_prompt[:OLLAMA_MAX_INPUT_CHARS],
+        budgets = [OLLAMA_MAX_COMPLETION_TOKENS]
+        if OLLAMA_RETRY_COMPLETION_TOKENS > OLLAMA_MAX_COMPLETION_TOKENS:
+            budgets.append(OLLAMA_RETRY_COMPLETION_TOKENS)
+
+        for attempt, token_budget in enumerate(budgets, start=1):
+            try:
+                response = requests.post(
+                    f"{_ollama_base_url()}/api/chat",
+                    json={
+                        "model": _ollama_model(),
+                        "messages": [
+                            {"role": "system", "content": SYSTEM_PROMPT},
+                            {
+                                "role": "user",
+                                "content": user_prompt[:OLLAMA_MAX_INPUT_CHARS],
+                            },
+                        ],
+                        "stream": False,
+                        "think": OLLAMA_THINKING_ENABLED,
+                        "format": OLLAMA_EVENT_SCHEMA,
+                        "options": {
+                            "temperature": 0.1,
+                            "num_predict": token_budget,
+                            "num_ctx": OLLAMA_CONTEXT_TOKENS,
                         },
-                    ],
-                    "stream": False,
-                    "format": OLLAMA_EVENT_SCHEMA,
-                    "options": {
-                        "temperature": 0.1,
-                        "num_predict": OLLAMA_MAX_COMPLETION_TOKENS,
+                        "keep_alive": "30m",
                     },
-                    "keep_alive": "30m",
-                },
-                timeout=OLLAMA_REQUEST_TIMEOUT_SECONDS,
-            )
-            if response.status_code != 200:
+                    timeout=OLLAMA_REQUEST_TIMEOUT_SECONDS,
+                )
+                if response.status_code != 200:
+                    import time
+                    self._diagnostics["last_ollama_error"] = f"HTTP {response.status_code}: {response.text[:160]}"
+                    self._ollama_cooldown_until = time.monotonic() + OLLAMA_FAILURE_COOLDOWN_SECONDS
+                    self._ollama_probe_at = None
+                    return None
+
+                data = response.json()
+                message = data.get("message") or {}
+                content = message.get("content")
+                done_reason = str(data.get("done_reason") or "").lower()
+                if isinstance(content, str) and content.strip():
+                    _events, valid_json = _parse_json_array(content)
+                    if valid_json:
+                        self._diagnostics["last_ollama_error"] = None
+                        self._diagnostics["ollama_attempts"] = attempt
+                        self._diagnostics["ollama_eval_tokens"] = data.get("eval_count")
+                        self._diagnostics["ollama_done_reason"] = done_reason or None
+                        return content
+                    failure = "invalid JSON response"
+                elif done_reason == "length":
+                    failure = "generation reached token limit before producing content"
+                else:
+                    failure = f"empty chat content; response keys={list(data)[:8]}"
+
+                self._diagnostics["last_ollama_error"] = (
+                    f"{failure} (attempt {attempt}/{len(budgets)}, budget={token_budget})"
+                )
+                if attempt < len(budgets) and (done_reason == "length" or not content):
+                    self._diagnostics["ollama_retries"] = self._diagnostics.get("ollama_retries", 0) + 1
+                    continue
+                return None
+
+            except (requests.RequestException, ValueError, TypeError) as exc:
                 import time
-                self._diagnostics["last_ollama_error"] = f"HTTP {response.status_code}: {response.text[:160]}"
+                self._diagnostics["last_ollama_error"] = f"{type(exc).__name__}: {exc}"
                 self._ollama_cooldown_until = time.monotonic() + OLLAMA_FAILURE_COOLDOWN_SECONDS
                 self._ollama_probe_at = None
                 return None
-            data = response.json()
-            message = data.get("message") or {}
-            content = message.get("content")
-            if isinstance(content, str) and content.strip():
-                self._diagnostics["last_ollama_error"] = None
-                return content
-            self._diagnostics["last_ollama_error"] = f"empty chat content; response keys={list(data)[:8]}"
-            return None
-        except (requests.RequestException, ValueError, TypeError) as exc:
-            import time
-            self._diagnostics["last_ollama_error"] = f"{type(exc).__name__}: {exc}"
-            self._ollama_cooldown_until = time.monotonic() + OLLAMA_FAILURE_COOLDOWN_SECONDS
-            self._ollama_probe_at = None
-            return None
+
+        return None
 
     def _call_gemini_text(self, user_prompt: str) -> str | None:
         """Use Gemini only when explicitly enabled for a free-tier project."""
