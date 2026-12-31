@@ -432,6 +432,13 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
         watch_regions = resolve_band_regions(band, defaults)
         interval_h = resolve_band_interval_hours(band, defaults)
         band_sources = band.get("sources") or {}
+        # A band with no persisted events gets a wider, still bounded Google News
+        # scan. Existing successful bands retain the cheaper single-market cadence.
+        has_persisted_events = any(
+            event.get("band_id") == band_id
+            for event in (events_data.get("events") or [])
+            if isinstance(event, dict)
+        )
 
         # Resolver MusicBrainz MBID una sola vez si falta
         ext_ids = band.setdefault("external_ids", {})
@@ -468,7 +475,10 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
         if (rss_has_configured_feeds or ai_router.text_extraction_available) and _source_is_due(quota, band_id, "rss", interval_h, force):
             collected_events.extend(_run_source(
                 "RSS/Atom",
-                lambda: fetch_rss_events(band, watch_regions, state, quota, ai_router),
+                lambda: fetch_rss_events(
+                    band, watch_regions, state, quota, ai_router,
+                    discovery_mode=not has_persisted_events,
+                ),
                 progress, state, band_id, "rss",
             ))
 
