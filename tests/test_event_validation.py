@@ -144,3 +144,13 @@ def test_validate_event_preserves_historical_official_site_concerts():
 
     assert reason is None
     assert normalized["date_local"] == "2020-11-05"
+
+
+def test_validate_event_normalizes_legacy_sp_country_alias_to_spain():
+    event = base_event()
+    event["country_code"] = "SP"
+
+    normalized, reason = validate_event(event)
+
+    assert reason is None
+    assert normalized["country_code"] == "ES"
