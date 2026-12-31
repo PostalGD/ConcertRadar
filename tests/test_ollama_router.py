@@ -305,3 +305,61 @@ def test_exhausted_groq_quota_is_not_added_to_provider_cascade(monkeypatch):
     assert events == []
     assert provider is None
     assert calls == ["ollama"]
+
+
+
+def test_ollama_invalid_primary_response_uses_installed_fallback_model(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    router._ollama_installed_models = {"qwen3.5:4b", "qwen3:4b-instruct"}
+    monkeypatch.setattr(ai_router_module, "_ollama_model", lambda: "qwen3.5:4b")
+    calls = []
+
+    def fake_post(url, **kwargs):
+        model = kwargs["json"]["model"]
+        calls.append(model)
+        content = "not-json" if model == "qwen3.5:4b" else (
+            '[{"date_local":"2027-07-18","city":"Berlin"}]'
+        )
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: {
+                "message": {"content": content},
+                "done_reason": "stop",
+                "eval_count": 24,
+            },
+        )
+
+    monkeypatch.setattr(ai_router_module.requests, "post", fake_post)
+
+    result = router._call_ollama_text("concert announcement")
+
+    assert result == '[{"date_local":"2027-07-18","city":"Berlin"}]'
+    assert calls == ["qwen3.5:4b", "qwen3:4b-instruct"]
+    assert router.get_diagnostics()["ollama_model_used"] == "qwen3:4b-instruct"
+    assert router.get_diagnostics()["ollama_model_fallbacks"] == 1
+
+
+def test_ollama_does_not_attempt_uninstalled_fallback(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    router._ollama_installed_models = {"qwen3.5:4b"}
+    monkeypatch.setattr(ai_router_module, "_ollama_model", lambda: "qwen3.5:4b")
+    calls = []
+
+    def fake_post(url, **kwargs):
+        calls.append(kwargs["json"]["model"])
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: {
+                "message": {"content": "not-json"},
+                "done_reason": "stop",
+            },
+        )
+
+    monkeypatch.setattr(ai_router_module.requests, "post", fake_post)
+
+    assert router._call_ollama_text("concert announcement") is None
+    assert calls == ["qwen3.5:4b"]
