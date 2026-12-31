@@ -785,7 +785,7 @@ class FreeAIRouter:
             "generationConfig": {
                 "temperature": 0.1,
                 "responseMimeType": "application/json",
-                "responseJsonSchema": OLLAMA_EVENT_SCHEMA,
+                "responseJsonSchema": _gemini_response_schema(),
                 "maxOutputTokens": GEMINI_MAX_COMPLETION_TOKENS,
             },
         }
