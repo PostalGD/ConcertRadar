@@ -141,6 +141,30 @@
       "type": "festival",
       "url": "https://summersonic.com/",
       "rss_url": null
+    },
+    {
+      "id": "doctor-music",
+      "name": "Doctor Music",
+      "country": "ES",
+      "type": "promoter",
+      "url": "https://www.doctormusic.com/",
+      "rss_url": null
+    },
+    {
+      "id": "vivo-concerti",
+      "name": "Vivo Concerti",
+      "country": "IT",
+      "type": "promoter",
+      "url": "https://www.vivoconcerti.com/",
+      "rss_url": null
+    },
+    {
+      "id": "eventim-live-asia",
+      "name": "EVENTIM LIVE ASIA",
+      "country": "SG",
+      "type": "promoter",
+      "url": "https://eventimliveasia.com/",
+      "rss_url": null
     }
   ],
   "bands": [
