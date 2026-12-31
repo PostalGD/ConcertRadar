@@ -112,3 +112,34 @@ def test_cloudflare_provider_uses_bounded_free_tier_request(monkeypatch):
     assert "@cf/zai-org/glm-4.7-flash" in captured["url"]
     assert captured["json"]["max_completion_tokens"] == ai_router_module.CLOUDFLARE_MAX_COMPLETION_TOKENS
     assert state["quotas"]["daily_counts"]["cloudflare"] == 1
+
+
+
+def test_gemini_env_opt_in_is_read_at_call_time(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", False)
+    monkeypatch.setattr(ai_router_module, "GEMINI_FREE_TIER_ENABLED", False)
+    monkeypatch.setenv("GEMINI_FREE_TIER_ENABLED", "true")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    quota = QuotaManager({})
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: {"candidates": [{
+                "finishReason": "STOP",
+                "content": {"parts": [{"text": EVENT_JSON}]},
+            }]},
+        )
+
+    monkeypatch.setattr(ai_router_module.requests, "post", fake_post)
+    router = FreeAIRouter(quota_manager=quota)
+
+    events, provider = router.extract_events_from_text("Band", "Tour date: Berlin")
+
+    assert provider == "gemini-flash-lite"
+    assert events[0]["city"] == "Berlin"
+    assert captured["url"].endswith("/gemini-3.5-flash-lite:generateContent")
