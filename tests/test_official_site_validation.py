@@ -196,3 +196,30 @@ def test_official_site_scan_collects_table_events_even_without_ai_keywords(monke
     assert len(events) == 1
     assert events[0]["city"] == "Berlin"
     assert events[0]["source_type"] == "official_site_table"
+
+
+
+def test_embedded_next_data_schema_events_are_extracted_without_javascript():
+    import json
+    from src.sources.official_site import extract_embedded_events
+
+    payload = {"props": {"pageProps": {"events": [{
+        "@type": "MusicEvent", "name": "Tracked Band live",
+        "startDate": "2027-07-18T19:00:00",
+        "performer": {"name": "Tracked Band"},
+        "location": {"name": "Astra Kulturhaus", "address": {
+            "addressLocality": "Berlin", "addressCountry": "DE"
+        }},
+    }]}}}
+    html = '<script id="__NEXT_DATA__" type="application/json">' + json.dumps(payload) + '</script>'
+    events = extract_embedded_events(html, _band(), "https://band.example/tour")
+    assert len(events) == 1
+    assert events[0]["date_local"] == "2027-07-18"
+    assert events[0]["city"] == "Berlin"
+
+
+def test_embedded_json_without_schema_event_type_is_not_promoted():
+    from src.sources.official_site import extract_embedded_events
+
+    html = '<script type="application/json">{"date":"2027-07-18","city":"Berlin"}</script>'
+    assert extract_embedded_events(html, _band(), "https://band.example/") == []
