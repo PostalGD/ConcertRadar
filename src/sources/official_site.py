@@ -106,16 +106,35 @@ def extract_jsonld_events(html: str, band: dict, source_url: str) -> list[dict[s
 
         items = data if isinstance(data, list) else [data]
         expanded: list[dict] = []
-        for item in items:
-            if isinstance(item, dict) and isinstance(item.get("@graph"), list):
-                expanded.extend(g for g in item["@graph"] if isinstance(g, dict))
-            elif isinstance(item, dict):
+        pending = list(items)
+        while pending:
+            item = pending.pop()
+            if not isinstance(item, dict):
+                continue
+            graph = item.get("@graph")
+            if isinstance(graph, list):
+                pending.extend(graph)
+            if item.get("startDate") is not None:
                 expanded.append(item)
 
         for obj in expanded:
-            obj_type = str(obj.get("@type", ""))
-            if "Event" not in obj_type:
+            raw_type = obj.get("@type", "")
+            event_types = raw_type if isinstance(raw_type, list) else [raw_type]
+            if not any("Event" in str(event_type) for event_type in event_types):
                 continue
+
+            # If structured data names performers, only attribute this event to
+            # the tracked band when one of those names matches. Pages often embed
+            # several unrelated Event objects (festival lineups, venue calendars).
+            performer = obj.get("performer")
+            if performer is not None:
+                performers = performer if isinstance(performer, list) else [performer]
+                performer_names = {
+                    str(entry.get("name", "")).strip().casefold()
+                    for entry in performers if isinstance(entry, dict) and entry.get("name")
+                }
+                if performer_names and band["name"].strip().casefold() not in performer_names:
+                    continue
 
             start_date = str(obj.get("startDate", ""))
             if len(start_date) < 10:
