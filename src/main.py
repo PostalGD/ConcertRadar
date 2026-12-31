@@ -304,23 +304,6 @@ def _run_source(
     incomplete = bool(state.get(incomplete_key)) if state is not None and incomplete_key else False
     blocked_urls = state.get(blocked_key) or [] if state is not None and blocked_key else []
     partial = incomplete or bool(blocked_urls)
-    acknowledgement_required = {
-        "official_site", "rss", "ical", "youtube_rss", "bluesky",
-        "youtube", "ticketmaster", "tavily", "serpapi",
-    }
-    if (
-        not partial
-        and state is not None
-        and entity_id
-        and source_id in acknowledgement_required
-    ):
-        current_check = (
-            (state.get("last_checked") or {})
-            .get(entity_id, {})
-            .get(source_id)
-        )
-        partial = current_check == previous_check
-
     if state is not None and entity_id and source_id:
         record = state.setdefault("source_health", {}).setdefault(entity_id, {}).setdefault(source_id, {})
         try:
