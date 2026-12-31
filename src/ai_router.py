@@ -466,7 +466,7 @@ class FreeAIRouter:
                             # One complementary window is enough to recover
                             # a missed date block without multiplying slow local
                             # inference calls on every long page.
-                            starts = [max(0, (len(raw_text) - followup_limit) // 2)]
+                            starts = [max(0, len(raw_text) - followup_limit)]
                             seen = {selected_text}
                             for start in starts:
                                 passage = raw_text[start:start + followup_limit]
