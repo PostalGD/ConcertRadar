@@ -59,6 +59,6 @@ def test_discovery_finds_localized_and_calendar_routes():
     )
     assert found == [
         "https://band.example/veranstaltungen",
-        "https://band.example/%E6%97%A5%E7%A8%8B",
+        "https://band.example/日程",
         "https://band.example/calendar",
     ]
