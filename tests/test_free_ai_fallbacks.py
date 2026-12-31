@@ -37,6 +37,7 @@ def test_gemini_is_opt_in_and_counts_usage_before_request(monkeypatch):
     assert "ollama-qwen3-4b" not in router.get_diagnostics()["provider_errors"]
     assert captured["headers"] == {"x-goog-api-key": "test-key"}
     assert captured["json"]["generationConfig"]["responseMimeType"] == "application/json"
+    assert captured["json"]["generationConfig"]["responseJsonSchema"] == ai_router_module.OLLAMA_EVENT_SCHEMA
     assert state["quotas"]["daily_counts"]["gemini"] == 1
 
 
