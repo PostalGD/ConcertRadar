@@ -1,6 +1,7 @@
 import json
+from types import SimpleNamespace
 
-from src.sources.official_site import extract_jsonld_events, extract_tabular_tour_events, _parse_explicit_date
+from src.sources.official_site import extract_jsonld_events, extract_tabular_tour_events, _parse_explicit_date, check_official_site
 
 
 def _html(event):
@@ -160,3 +161,38 @@ def test_generic_news_table_is_not_mistaken_for_a_tour_table():
     assert extract_tabular_tour_events(
         html, _band(), "https://band.example/news"
     ) == []
+
+
+def test_official_site_scan_collects_table_events_even_without_ai_keywords(monkeypatch):
+    from src.sources import official_site
+
+    html = """
+    <html><body>
+      <table>
+        <tr><th>Date</th><th>City</th><th>Venue</th></tr>
+        <tr><td>2027-07-18</td><td>Berlin</td><td>Astra Kulturhaus</td></tr>
+      </table>
+    </body></html>
+    """
+    monkeypatch.setattr(official_site, "_robots_status", lambda url: "allowed")
+    monkeypatch.setattr(
+        official_site,
+        "request_get",
+        lambda *args, **kwargs: SimpleNamespace(status_code=200, text=html),
+    )
+
+    class Quota:
+        def mark_checked(self, band_id, source):
+            self.checked = (band_id, source)
+
+    events = check_official_site(
+        {**_band(), "sources": {"official_url": "https://band.example/"}},
+        ["GLOBAL"],
+        {},
+        Quota(),
+        None,
+    )
+
+    assert len(events) == 1
+    assert events[0]["city"] == "Berlin"
+    assert events[0]["source_type"] == "official_site_table"
