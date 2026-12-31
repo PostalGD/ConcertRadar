@@ -329,7 +329,7 @@ def check_official_site(
     blocked_urls: list[str] = []
 
     def _fetch_page(url: str):
-        robots_status = check_robots_txt_status(url)
+        robots_status = _robots_status(url)
         if robots_status == "blocked":
             blocked_urls.append(url)
             return url, None, True
