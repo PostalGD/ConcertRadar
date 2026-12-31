@@ -7,6 +7,7 @@ def test_text_extraction_requires_configured_provider(monkeypatch):
     monkeypatch.setattr(ai_router_module, "ZERO_COST_MODE", False)
     monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", False)
     monkeypatch.setattr(ai_router_module, "GEMINI_FREE_TIER_ENABLED", False)
+    monkeypatch.delenv("GEMINI_FREE_TIER_ENABLED", raising=False)
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setenv("MISTRAL_API_KEY", "present")
     monkeypatch.setenv("OPENROUTER_API_KEY", "present")
