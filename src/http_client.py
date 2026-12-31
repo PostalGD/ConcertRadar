@@ -10,9 +10,9 @@ from urllib3.util.retry import Retry
 HTTP_USER_AGENT = "RadarConciertosBot/1.0 (personal non-commercial)"
 
 _RETRY_POLICY = Retry(
-    total=2,
+    total=3,
     connect=2,
-    read=0,
+    read=1,
     status=2,
     backoff_factor=0.4,
     # A 429 may include a long Retry-After value; do not sleep inside the
