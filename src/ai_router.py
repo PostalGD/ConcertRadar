@@ -119,7 +119,7 @@ OLLAMA_RETRY_COMPLETION_TOKENS = int(os.getenv("OLLAMA_RETRY_COMPLETION_TOKENS",
 OLLAMA_CONTEXT_TOKENS = int(os.getenv("OLLAMA_CONTEXT_TOKENS", "8192"))
 OLLAMA_PROBE_TIMEOUT_SECONDS = 1.5
 OLLAMA_FALLBACK_MODELS = ("qwen3:4b-instruct",)
-OLLAMA_REQUEST_TIMEOUT_SECONDS = float(os.getenv("OLLAMA_REQUEST_TIMEOUT_SECONDS", "180"))
+OLLAMA_REQUEST_TIMEOUT_SECONDS = float(os.getenv("OLLAMA_REQUEST_TIMEOUT_SECONDS", "45"))
 OLLAMA_FAILURE_COOLDOWN_SECONDS = 60
 
 SYSTEM_PROMPT = (
@@ -463,10 +463,10 @@ class FreeAIRouter:
                             followup_limit = _ollama_int_setting(
                                 "OLLAMA_MAX_INPUT_CHARS", OLLAMA_MAX_INPUT_CHARS
                             )
-                            starts = [
-                                max(0, (len(raw_text) - followup_limit) // 2),
-                                max(0, len(raw_text) - followup_limit),
-                            ]
+                            # One complementary window is enough to recover
+                            # a missed date block without multiplying slow local
+                            # inference calls on every long page.
+                            starts = [max(0, (len(raw_text) - followup_limit) // 2)]
                             seen = {selected_text}
                             for start in starts:
                                 passage = raw_text[start:start + followup_limit]
