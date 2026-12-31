@@ -489,7 +489,10 @@ def _discover_tour_page_urls(
     soup = BeautifulSoup(html, "html.parser")
     signals = POSTER_HINTS + (
         "live", "events", "event", "schedule", "tickets", "出演", "公演", "ライブ",
-        "concerts", "shows",
+        "concerts", "shows", "tour dates", "upcoming", "on stage", "gig", "gigs",
+        "agenda", "calendar", "veranstaltungen", "termine", "tournee", "fechas",
+        "actuaciones", "próximos conciertos", "conciertos", "日程", "公演情報",
+        "公演スケジュール", "공연 일정", "공연정보",
     )
     discovered: list[str] = []
     for anchor in soup.find_all("a", href=True):
@@ -506,7 +509,10 @@ def _discover_tour_page_urls(
         if not canonical or canonical in existing or canonical in discovered:
             continue
         signal_text = f"{anchor.get_text(' ', strip=True)} {parsed.path}".casefold()
-        if any(signal in signal_text for signal in signals) or any(\n            str(anchor.get(attr) or "").casefold() in {"events", "tour", "concerts", "calendar"}\n            for attr in ("rel", "data-section", "data-testid")\n        ):
+        if any(signal in signal_text for signal in signals) or any(
+            str(anchor.get(attr) or "").casefold() in {"events", "tour", "concerts", "calendar"}
+            for attr in ("rel", "data-section", "data-testid")
+        ):
             discovered.append(canonical)
             if len(discovered) >= max_urls:
                 break
