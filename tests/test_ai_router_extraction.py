@@ -28,7 +28,7 @@ def test_ollama_request_uses_root_array_json_schema(monkeypatch):
 def test_invalid_ollama_response_and_groq_fallback_failures_are_counted_once(monkeypatch):
     monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
     monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
-    router = FreeAIRouter()
+    router = FreeAIRouter(quota_manager=SimpleNamespace(can_use=lambda provider: True))
     monkeypatch.setattr(router, "_ollama_available", lambda: True)
     monkeypatch.setattr(router, "_call_ollama_text", lambda prompt: "{}")
 
