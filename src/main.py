@@ -516,6 +516,27 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
                 progress, state, band_id, "rss",
             ))
 
+        # A previous successful discovery must not make a band permanently
+        # invisible to broader searches. Bands with persisted history receive
+        # an alias/multi-market refresh weekly; zero-history bands keep the
+        # faster 72-hour discovery cadence above.
+        if has_persisted_events and ai_router.text_extraction_available and _source_is_due(
+            quota, band_id, "rss_discovery_refresh", 168, force
+        ):
+            def _run_historical_band_discovery():
+                discovered = fetch_rss_events(
+                    band, watch_regions, state, quota, ai_router,
+                    discovery_mode=True,
+                )
+                quota.mark_checked(band_id, "rss_discovery_refresh")
+                return discovered
+
+            collected_events.extend(_run_source(
+                "RSS discovery histórico",
+                _run_historical_band_discovery,
+                progress, state, band_id, "rss_discovery_refresh",
+            ))
+
         # Explicitly configured iCalendar calendars are free and parsed locally.
         if band_sources.get("ical_feeds") and _source_is_due(quota, band_id, "ical", interval_h, force):
             collected_events.extend(_run_source(
