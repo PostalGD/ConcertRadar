@@ -40,7 +40,7 @@ _COUNTRY_CODES = {
     "US": "US", "USA": "US", "UNITED STATES": "US", "UNITED STATES OF AMERICA": "US",
     "CA": "CA", "CAN": "CA", "CANADA": "CA",
     "GB": "GB", "GBR": "GB", "UK": "GB", "UNITED KINGDOM": "GB",
-    "ES": "ES", "ESP": "ES", "SPAIN": "ES", "ESPAÑA": "ES",
+    "ES": "ES", "ESP": "ES", "SP": "ES", "SPAIN": "ES", "ESPAÑA": "ES",
     "FR": "FR", "FRA": "FR", "FRANCE": "FR",
     "IT": "IT", "ITA": "IT", "ITALY": "IT", "ITALIA": "IT",
     "JP": "JP", "JPN": "JP", "JAPAN": "JP", "JAPÓN": "JP",
