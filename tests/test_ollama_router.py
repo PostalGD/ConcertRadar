@@ -54,7 +54,7 @@ def test_ollama_request_uses_bounded_local_chat_api(monkeypatch):
     assert len(captured["json"]["messages"][1]["content"]) == ai_router_module.OLLAMA_MAX_INPUT_CHARS
     assert captured["json"]["options"]["num_predict"] == ai_router_module.OLLAMA_MAX_COMPLETION_TOKENS
     assert captured["json"]["options"]["num_ctx"] == ai_router_module.OLLAMA_CONTEXT_TOKENS
-    assert captured["json"]["think"] is True
+    assert captured["json"]["think"] is False
     assert captured["timeout"] == ai_router_module.OLLAMA_REQUEST_TIMEOUT_SECONDS
 
 
@@ -287,3 +287,21 @@ def test_ollama_does_not_retry_valid_empty_array(monkeypatch):
     monkeypatch.setattr(ai_router_module.requests, "post", fake_post)
     assert router._call_ollama_text("no events") == "[]"
     assert len(calls) == 1
+
+
+
+def test_exhausted_groq_quota_is_not_added_to_provider_cascade(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    router = FreeAIRouter(quota_manager=SimpleNamespace(can_use=lambda provider: False))
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    calls = []
+    monkeypatch.setattr(router, "_call_ollama_text", lambda prompt: calls.append("ollama") or None)
+    monkeypatch.setattr(router, "_call_groq_text", lambda prompt: calls.append("groq") or None)
+
+    events, provider = router.extract_events_from_text("Band", "concert announcement")
+
+    assert events == []
+    assert provider is None
+    assert calls == ["ollama"]
