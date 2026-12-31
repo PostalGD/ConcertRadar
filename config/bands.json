@@ -1,6 +1,52 @@
 {
   "schema_version": "1.0",
-  "venues": [],
+  "venues": [
+    {
+      "id": "sala-apolo-barcelona",
+      "name": "Sala Apolo",
+      "country": "ES",
+      "city": "Barcelona",
+      "type": "venue",
+      "url": "https://www.sala-apolo.com/es/agenda",
+      "rss_url": null
+    },
+    {
+      "id": "roundhouse-london",
+      "name": "Roundhouse",
+      "country": "GB",
+      "city": "London",
+      "type": "venue",
+      "url": "https://www.roundhouse.org.uk/whats-on/",
+      "rss_url": null
+    },
+    {
+      "id": "tokyo-dome",
+      "name": "Tokyo Dome",
+      "country": "JP",
+      "city": "Tokyo",
+      "type": "venue",
+      "url": "https://www.tokyo-dome.co.jp/en/dome/event",
+      "rss_url": null
+    },
+    {
+      "id": "so36-berlin",
+      "name": "SO36",
+      "country": "DE",
+      "city": "Berlin",
+      "type": "venue",
+      "url": "https://www.so36.com/tickets",
+      "rss_url": null
+    },
+    {
+      "id": "yes24-live-hall-seoul",
+      "name": "YES24 LIVE HALL",
+      "country": "KR",
+      "city": "Seoul",
+      "type": "venue",
+      "url": "https://ticket.yes24.com/English/Genre/Concert",
+      "rss_url": null
+    }
+  ],
   "defaults": {
     "watch_regions": [
       "GLOBAL"
