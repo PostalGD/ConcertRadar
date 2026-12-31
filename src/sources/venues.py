@@ -83,9 +83,10 @@ def _venue_feed_event(
 
 
 def check_venues(
-    bands_cfg: dict, state: dict, quota: QuotaManager, progress: bool = False
+    bands_cfg: dict, state: dict, quota: QuotaManager,
+    ai_router=None, progress: bool = False,
 ) -> list[dict[str, Any]]:
-    """Check configured venue RSS/Atom feeds and JSON-LD pages with retry-safe cadence."""
+    """Check configured venue pages, feeds and structured events with retry-safe cadence."""
     venues = bands_cfg.get("venues") or []
     bands = [band for band in bands_cfg.get("bands", []) if band.get("active", True)]
     defaults = bands_cfg.get("defaults") or {}
@@ -130,9 +131,69 @@ def check_venues(
                         for event in page_events:
                             event["source_type"] = "venue_jsonld"
                         events.extend(page_events)
-                        # Cache per band so adding a tracked band still parses
-                        # an otherwise unchanged venue page on the next scan.
-                        hashes[cache_key] = page_hash
+
+                        # Venue agendas often expose dates in visible HTML but no
+                        # JSON-LD/RSS. Ask the configured free/local extractor only
+                        # when the tracked artist is explicitly present on the page.
+                        if ai_router is not None and _band_matches_text(
+                            band, BeautifulSoup(response.text, "html.parser").get_text(" ", strip=True)
+                        ):
+                            visible_text = BeautifulSoup(
+                                response.text, "html.parser"
+                            ).get_text(separator=" ", strip=True)
+                            ai_events, provider = ai_router.extract_events_from_text(
+                                band_name=band["name"],
+                                raw_text=visible_text,
+                                exclude_keywords=band.get("exclude_keywords"),
+                            )
+                            if provider is None:
+                                successful = False
+                            else:
+                                for item in ai_events:
+                                    raw_date = item.get("date_local")
+                                    city = str(item.get("city") or venue_cfg.get("city") or "").strip()
+                                    if not raw_date or not city:
+                                        continue
+                                    try:
+                                        event_date = date.fromisoformat(str(raw_date)[:10])
+                                    except (TypeError, ValueError):
+                                        continue
+                                    country = str(
+                                        item.get("country_code") or venue_cfg.get("country") or ""
+                                    ).upper() or None
+                                    if country and len(country) != 2:
+                                        country = None
+                                    if not region_matches(country, resolve_band_regions(band, defaults)):
+                                        continue
+                                    venue_name = item.get("venue") or venue_cfg.get("name")
+                                    events.append({
+                                        "event_key": make_event_key(
+                                            band["id"], event_date.isoformat(), city, venue_name
+                                        ),
+                                        "band_id": band["id"],
+                                        "band_name": band["name"],
+                                        "date_local": event_date.isoformat(),
+                                        "time_local": item.get("time_local"),
+                                        "timezone": item.get("timezone") or venue_cfg.get("timezone"),
+                                        "venue": venue_name,
+                                        "venue_address": item.get("venue_address") or venue_cfg.get("address"),
+                                        "city": city,
+                                        "country_code": country,
+                                        "status": item.get("status") or "announced",
+                                        "price_min": item.get("price_min"),
+                                        "price_max": item.get("price_max"),
+                                        "currency": item.get("currency"),
+                                        "ticket_url": item.get("ticket_url") or site_url,
+                                        "source_type": "venue_ai",
+                                        "source_url": site_url,
+                                        "confidence": min(0.85, float(item.get("confidence", 0.75))),
+                                        "raw_evidence": str(item.get("raw_evidence") or "")[:160],
+                                        "first_seen_at": utc_now_iso(),
+                                        "notified": False,
+                                    })
+                                hashes[cache_key] = page_hash
+                        else:
+                            hashes[cache_key] = page_hash
                     endpoints.extend(_discover_feed_urls(response.text, site_url))
             except Exception:
                 successful = False
