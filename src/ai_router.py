@@ -303,6 +303,8 @@ class FreeAIRouter:
             "empty_responses": 0,
             "provider_failures": 0,
             "providers": {},
+            "provider_calls": {},
+            "provider_readiness": {},
             "last_provider": None,
             "last_error": None,
             "last_errors": {},
@@ -329,6 +331,8 @@ class FreeAIRouter:
         return {
             **self._diagnostics,
             "providers": dict(self._diagnostics["providers"]),
+            "provider_calls": dict(self._diagnostics["provider_calls"]),
+            "provider_readiness": dict(self._diagnostics["provider_readiness"]),
             "last_errors": dict(self._diagnostics["last_errors"]),
             "provider_errors": dict(self._diagnostics["provider_errors"]),
         }
@@ -443,8 +447,32 @@ class FreeAIRouter:
         ):
             providers.append(("groq-gpt-oss", self._call_groq_text))
 
+        gemini_key_present = bool(os.getenv("GEMINI_API_KEY", "").strip())
+        gemini_enabled = _gemini_free_tier_enabled()
+        gemini_quota_available = (
+            self.quota_manager is not None and self.quota_manager.can_use("gemini")
+        )
+        self._diagnostics["provider_readiness"] = {
+            "gemini": {
+                "enabled": gemini_enabled,
+                "key_present": gemini_key_present,
+                "quota_available": gemini_quota_available,
+                "cooldown_active": time.monotonic() < self._gemini_cooldown_until,
+                "selected": any(name == "gemini-flash-lite" for name, _ in providers),
+            },
+            "ollama": {
+                "enabled": _ollama_enabled(),
+                "available": self._ollama_is_available,
+                "cooldown_active": time.monotonic() < self._ollama_cooldown_until,
+                "selected": any(name == "ollama-qwen3-4b" for name, _ in providers),
+            },
+        }
+
         for name, fn in providers:
             try:
+                self._diagnostics["provider_calls"][name] = (
+                    self._diagnostics["provider_calls"].get(name, 0) + 1
+                )
                 response_text = fn(user_prompt)
                 if response_text is not None:
                     events, valid_response = _parse_json_array(response_text)
@@ -484,6 +512,9 @@ class FreeAIRouter:
                                     "una actuación explícita en este fragmento. No inventes datos.\\n\\n"
                                     f"Fragmento alternativo del contenido (caracteres {start}-{start + len(passage)}):\\n"
                                     f"{passage}"
+                                )
+                                self._diagnostics["provider_calls"]["ollama-qwen3-4b"] = (
+                                    self._diagnostics["provider_calls"].get("ollama-qwen3-4b", 0) + 1
                                 )
                                 followup_response = self._call_ollama_text(followup_prompt)
                                 followup_events, followup_valid = _parse_json_array(
