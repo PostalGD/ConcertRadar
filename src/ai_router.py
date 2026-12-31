@@ -30,7 +30,11 @@ GROQ_MAX_COMPLETION_TOKENS = 400
 
 # Cloud providers are opt-in and must use accounts explicitly kept on free tiers.
 # The local counters are deliberately conservative; provider quotas may be lower.
-GEMINI_FREE_TIER_ENABLED = os.getenv("GEMINI_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+# The user has explicitly approved Gemini Free as a fallback. It is enabled by
+# default only when a key is present; an explicit false in .env still disables it.
+GEMINI_FREE_TIER_ENABLED = os.getenv(
+    "GEMINI_FREE_TIER_ENABLED", "true"
+).strip().lower() in {"1", "true", "yes", "on"}
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 GEMINI_MIN_REQUEST_INTERVAL_SECONDS = 4.0
 GEMINI_MAX_INPUT_CHARS = 6000
@@ -92,6 +96,21 @@ def _ollama_float_setting(name: str, default: float) -> float:
 
 def _gemini_model() -> str:
     return os.getenv("GEMINI_MODEL", GEMINI_MODEL)
+
+
+def _gemini_response_schema() -> dict[str, Any]:
+    """Translate the shared JSON Schema into Gemini's supported nullable schema subset."""
+    schema = json.loads(json.dumps(OLLAMA_EVENT_SCHEMA))
+    for prop in schema.get("items", {}).get("properties", {}).values():
+        prop_type = prop.get("type")
+        if isinstance(prop_type, list) and "null" in prop_type:
+            non_null = [item for item in prop_type if item != "null"]
+            if len(non_null) == 1:
+                prop["type"] = non_null[0]
+                prop["nullable"] = True
+        prop.pop("additionalProperties", None)
+    schema.get("items", {}).pop("additionalProperties", None)
+    return schema
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
 OLLAMA_MAX_INPUT_CHARS = int(os.getenv("OLLAMA_MAX_INPUT_CHARS", "6000"))
@@ -567,7 +586,7 @@ class FreeAIRouter:
             "generationConfig": {
                 "temperature": 0.1,
                 "responseMimeType": "application/json",
-                "responseJsonSchema": OLLAMA_EVENT_SCHEMA,
+                "responseJsonSchema": _gemini_response_schema(),
                 "maxOutputTokens": GEMINI_MAX_COMPLETION_TOKENS,
             },
         }
