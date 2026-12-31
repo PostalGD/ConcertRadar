@@ -223,3 +223,29 @@ def test_embedded_json_without_schema_event_type_is_not_promoted():
 
     html = '<script type="application/json">{"date":"2027-07-18","city":"Berlin"}</script>'
     assert extract_embedded_events(html, _band(), "https://band.example/") == []
+
+
+
+def test_official_page_with_dates_is_not_acknowledged_after_empty_ai_result(monkeypatch):
+    from src.sources import official_site
+
+    html = '<html><body>Tour dates: 2027-07-18 Berlin</body></html>'
+    monkeypatch.setattr(official_site, "_robots_status", lambda url: "allowed")
+    monkeypatch.setattr(official_site, "request_get", lambda *a, **k: SimpleNamespace(status_code=200, text=html))
+
+    class Router:
+        def extract_events_from_text(self, **kwargs):
+            return [], "ollama-qwen3-4b"
+
+    class Quota:
+        def mark_checked(self, *args):
+            pass
+
+    state = {}
+    events = check_official_site(
+        {**_band(), "sources": {"official_url": "https://band.example/"}},
+        ["GLOBAL"], state, Quota(), Router(),
+    )
+    assert events == []
+    assert "https://band.example/" not in state.get("page_hashes", {})
+    assert state["_official_site_ai_empty_with_date_signals"] == 1
