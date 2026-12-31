@@ -309,7 +309,7 @@ def _run_source(
         # completed. Connectors with explicit acknowledgement must refresh it.
         acknowledgement_required = {
             "official_site", "ical", "youtube_rss", "bluesky",
-            "youtube", "ticketmaster", "tavily", "serpapi",
+            "youtube", "ticketmaster", "tavily", "serpapi", "tinysearch", "setlistfm",
         }
         current_check = (
             (state.get("last_checked") or {})
@@ -504,12 +504,33 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
                 progress, state, band_id, "youtube",
             ))
 
-        if os.getenv("TICKETMASTER_API_KEY") and _source_is_due(quota, band_id, "ticketmaster", interval_h, force):
+        # Ticketmaster remains deliberately disabled: account/API access was not available.
+        
+        # TinyFish TinySearch is opt-in and runs at most weekly per band.
+        if (
+            os.getenv("TINYFISH_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+            and os.getenv("TINYFISH_API_KEY")
+            and _source_is_due(quota, band_id, "tinysearch", 168, force)
+        ):
             collected_events.extend(_run_source(
-                "Ticketmaster",
-                lambda: fetch_ticketmaster_events(band, watch_regions, quota),
-                progress, state, band_id, "ticketmaster",
+                "TinyFish TinySearch",
+                lambda: fetch_tinysearch_events(band, watch_regions, quota, ai_router),
+                progress, state, band_id, "tinysearch",
             ))
+
+        # Setlist.fm enriches historical tour context; it never creates upcoming events.
+        if (
+            os.getenv("SETLISTFM_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+            and os.getenv("SETLISTFM_API_KEY")
+            and _source_is_due(quota, band_id, "setlistfm", 168, force)
+        ):
+            ext_ids = band.get("external_ids") or {}
+            if ext_ids.get("musicbrainz_mbid") or ext_ids.get("setlistfm_mbid"):
+                _run_source(
+                    "Setlist.fm histórico",
+                    lambda: enrich_setlistfm_history(band, state, quota),
+                    progress, state, band_id, "setlistfm",
+                )
 
         # --- Búsqueda web de refuerzo, con cuotas gratuitas y cadencia semanal ---
         # Tavily Free: 1.000 créditos/mes sin tarjeta; activación explícita.
@@ -609,7 +630,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
 
     if progress:
         elapsed = time.perf_counter() - run_started
-        print(f"Rastreo terminado en {elapsed / 60:.1f} min. {len(newly_added)} nuevos; {len(merged_events)} totales.", flush=True)
+        print(f"Rastreo terminado en {elapsed / 60:.1f} min. {checkpoint_new_events + len(newly_added)} nuevos; {len(merged_events)} totales.", flush=True)
 
     source_outcomes = {"completed": 0, "partial": 0, "error": 0}
     sources_attempted = 0
