@@ -429,6 +429,51 @@ class FreeAIRouter:
                             self._diagnostics["valid_responses"] += 1
                             return events, name
                         self._diagnostics["empty_responses"] += 1
+                        # A valid empty result on a long page may mean the model
+                        # missed a tour table in the compacted text. Re-scan two
+                        # complementary raw-text windows locally before accepting
+                        # "no events". This costs no network requests or cloud quota.
+                        if name == "ollama-qwen3-4b" and len(raw_text) > OLLAMA_MAX_INPUT_CHARS:
+                            followup_limit = _ollama_int_setting(
+                                "OLLAMA_MAX_INPUT_CHARS", OLLAMA_MAX_INPUT_CHARS
+                            )
+                            starts = [
+                                max(0, (len(raw_text) - followup_limit) // 2),
+                                max(0, len(raw_text) - followup_limit),
+                            ]
+                            seen = {selected_text}
+                            for start in starts:
+                                passage = raw_text[start:start + followup_limit]
+                                if not passage or passage in seen:
+                                    continue
+                                seen.add(passage)
+                                self._diagnostics["followup_passes"] = (
+                                    self._diagnostics.get("followup_passes", 0) + 1
+                                )
+                                followup_prompt = (
+                                    f"Banda objetivo: {band_name}\\n"
+                                    f"Ignorar si pertenece a bandas homónimas: {excludes}\\n\\n"
+                                    "SEGUNDA PASADA: busca fechas concretas de conciertos o festivales "
+                                    "anunciados. Revisa cada fecha y ciudad; no devuelvas [] si hay "
+                                    "una actuación explícita en este fragmento. No inventes datos.\\n\\n"
+                                    f"Fragmento alternativo del contenido (caracteres {start}-{start + len(passage)}):\\n"
+                                    f"{passage}"
+                                )
+                                followup_response = self._call_ollama_text(followup_prompt)
+                                followup_events, followup_valid = _parse_json_array(
+                                    followup_response or ""
+                                )
+                                if followup_valid and followup_events:
+                                    self._diagnostics["valid_responses"] += 1
+                                    self._diagnostics["providers"][name] = (
+                                        self._diagnostics["providers"].get(name, 0) + 1
+                                    )
+                                    self._diagnostics["last_provider"] = name
+                                    self._diagnostics["followup_events_found"] = (
+                                        self._diagnostics.get("followup_events_found", 0)
+                                        + len(followup_events)
+                                    )
+                                    return followup_events, name
                         # A small local model's empty result is not conclusive.
                         # Give one configured cloud model a second opinion, but do
                         # not cascade through every provider after a valid empty result.
