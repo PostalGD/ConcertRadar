@@ -340,6 +340,10 @@ def test_ollama_invalid_primary_response_uses_installed_fallback_model(monkeypat
     assert router.get_diagnostics()["ollama_model_used"] == "qwen3:4b-instruct"
     assert router.get_diagnostics()["ollama_model_fallbacks"] == 1
 
+    # A successful fallback becomes the preferred model for the rest of the run.
+    assert router._call_ollama_text("second concert announcement") == result
+    assert calls == ["qwen3.5:4b", "qwen3:4b-instruct", "qwen3:4b-instruct"]
+
 
 def test_ollama_does_not_attempt_uninstalled_fallback(monkeypatch):
     monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
