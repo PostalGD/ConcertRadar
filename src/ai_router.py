@@ -90,10 +90,6 @@ def _ollama_float_setting(name: str, default: float) -> float:
     return max(1.0, min(value, 900.0))
 
 
-def _ollama_thinking_enabled() -> bool:
-    return _env_flag("OLLAMA_THINKING_ENABLED", OLLAMA_THINKING_ENABLED)
-
-
 def _gemini_model() -> str:
     return os.getenv("GEMINI_MODEL", GEMINI_MODEL)
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
@@ -102,7 +98,6 @@ OLLAMA_MAX_INPUT_CHARS = int(os.getenv("OLLAMA_MAX_INPUT_CHARS", "6000"))
 OLLAMA_MAX_COMPLETION_TOKENS = int(os.getenv("OLLAMA_MAX_COMPLETION_TOKENS", "4096"))
 OLLAMA_RETRY_COMPLETION_TOKENS = int(os.getenv("OLLAMA_RETRY_COMPLETION_TOKENS", "8192"))
 OLLAMA_CONTEXT_TOKENS = int(os.getenv("OLLAMA_CONTEXT_TOKENS", "8192"))
-OLLAMA_THINKING_ENABLED = os.getenv("OLLAMA_THINKING_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
 OLLAMA_PROBE_TIMEOUT_SECONDS = 1.5
 OLLAMA_REQUEST_TIMEOUT_SECONDS = float(os.getenv("OLLAMA_REQUEST_TIMEOUT_SECONDS", "180"))
 OLLAMA_FAILURE_COOLDOWN_SECONDS = 60
