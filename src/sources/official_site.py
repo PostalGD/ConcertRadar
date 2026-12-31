@@ -563,6 +563,12 @@ def check_official_site(
             page_hashes[url] = new_hash
             continue
 
+        # Structured extraction is independent from AI. A missing router is valid
+        # for deterministic-only scans and tests; do not fail after collecting events.
+        if ai_router is None:
+            page_hashes[url] = new_hash
+            continue
+
         # No marcar la página como procesada si no hubo proveedor disponible: se reintentará.
         ai_events, _provider = ai_router.extract_events_from_text(
             band_name=band["name"],
