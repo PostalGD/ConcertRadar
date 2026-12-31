@@ -276,6 +276,7 @@ class FreeAIRouter:
         self._ollama_probe_at: float | None = None
         self._ollama_is_available = False
         self._ollama_installed_models: set[str] = set()
+        self._ollama_working_model: str | None = None
         self._ollama_cooldown_until = 0.0
         self._diagnostics = {
             "attempts": 0,
@@ -641,7 +642,14 @@ class FreeAIRouter:
 
         configured_model = _ollama_model()
         installed = self._ollama_installed_models
-        candidate_models = [configured_model]
+        candidate_models = []
+        # Once an installed model has produced valid JSON, prefer it for the
+        # remainder of this crawl instead of repeatedly paying the failed-model
+        # latency on every page.
+        if self._ollama_working_model:
+            candidate_models.append(self._ollama_working_model)
+        if configured_model not in candidate_models:
+            candidate_models.append(configured_model)
         for fallback_model in OLLAMA_FALLBACK_MODELS:
             if fallback_model not in candidate_models and (not installed or fallback_model in installed):
                 candidate_models.append(fallback_model)
@@ -693,6 +701,7 @@ class FreeAIRouter:
                         if valid_json and done_reason != "length":
                             self._diagnostics["last_ollama_error"] = None
                             self._diagnostics["ollama_model_used"] = model_name
+                            self._ollama_working_model = model_name
                             self._diagnostics["ollama_attempts"] = attempt
                             self._diagnostics["ollama_eval_tokens"] = data.get("eval_count")
                             self._diagnostics["ollama_done_reason"] = done_reason or None
