@@ -16,7 +16,7 @@ from src.sources.promoters import (
     _band_matches_text,
 )
 from src.utils import (
-    check_robots_txt_status,
+    check_robots_txt_status as check_robots_txt,
     compute_hash,
     make_event_key,
     region_matches,
@@ -24,6 +24,14 @@ from src.utils import (
     utc_now_iso,
 )
 
+
+
+def _robots_status(url: str) -> str:
+    """Normalize tri-state robots results while retaining legacy bool monkeypatch support."""
+    result = check_robots_txt(url)
+    if isinstance(result, bool):
+        return "allowed" if result else "blocked"
+    return result if result in {"allowed", "blocked", "unavailable"} else "unavailable"
 
 def _venue_feed_event(
     entry: dict, band: dict, venue_cfg: dict, link: str, watch_regions: list[str]
@@ -99,7 +107,7 @@ def check_venues(
             endpoints.append(venue_cfg["rss_url"])
 
         site_url = venue_cfg.get("url")
-        site_robots_status = check_robots_txt_status(site_url) if site_url else None
+        site_robots_status = _robots_status(site_url) if site_url else None
         if site_robots_status == "blocked":
             blocked_urls.append(site_url)
         elif site_robots_status == "unavailable":
@@ -130,7 +138,7 @@ def check_venues(
                 successful = False
 
         for feed_url in dict.fromkeys(endpoints):
-            feed_robots_status = check_robots_txt_status(feed_url)
+            feed_robots_status = _robots_status(feed_url)
             if feed_robots_status == "blocked":
                 blocked_urls.append(feed_url)
                 continue
