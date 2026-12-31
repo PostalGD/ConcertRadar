@@ -239,10 +239,25 @@ def fetch_rss_events(
             )
         artist_terms = list(dict.fromkeys(artist_terms))[:4]
         artist_query = " OR ".join(f'"{term}"' for term in artist_terms)
-        news_query = sources.get("google_news_query") or (
+        default_query = (
             f'({artist_query}) (tour OR concert OR live OR festival OR dates OR agenda '
             f'OR concierto OR gira OR tournée OR konzert OR 公演 OR 콘서트)'
         )
+        configured_query = str(sources.get("google_news_query") or "").strip()
+        if discovery_mode and configured_query and len(artist_terms) > 1:
+            # Custom per-band queries historically bypassed aliases entirely.
+            # During zero-result escalation, keep the curated query and add a
+            # bounded alias-specific concert query so stage names/local scripts
+            # can still match without broadening every normal crawl.
+            alias_terms = artist_terms[1:]
+            alias_query = " OR ".join(f'"{term}"' for term in alias_terms)
+            news_query = (
+                f'({configured_query}) OR '
+                f'(({alias_query}) (tour OR concert OR live OR festival OR dates OR agenda '
+                f'OR concierto OR gira OR tournée OR konzert OR 公演 OR 콘서트))'
+            )
+        else:
+            news_query = configured_query or default_query
         primary_locale = _google_news_locale_for_band(band["id"])
         locales = [primary_locale]
         if discovery_mode:
