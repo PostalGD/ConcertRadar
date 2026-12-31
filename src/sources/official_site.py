@@ -217,6 +217,53 @@ def extract_jsonld_events(html: str, band: dict, source_url: str) -> list[dict[s
     return events
 
 
+def extract_embedded_events(html: str, band: dict, source_url: str) -> list[dict[str, Any]]:
+    """Read public JSON payloads used by SSR/SPA sites without executing JavaScript.
+
+    Only objects explicitly typed as Schema.org Event/MusicEvent are accepted;
+    arbitrary date-bearing application state is never promoted to an event.
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    events: list[dict[str, Any]] = []
+    scripts = soup.find_all("script")
+    for script in scripts:
+        script_type = str(script.get("type") or "").casefold()
+        script_id = str(script.get("id") or "").casefold()
+        if script_type != "application/json" and script_id not in {
+            "__next_data__", "__nuxt_data__", "__initial_state__", "__data__"
+        }:
+            continue
+        raw = script.string or script.get_text()
+        if not raw or len(raw) > 2_000_000:
+            continue
+        try:
+            root = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        pending = [root]
+        candidates: list[dict[str, Any]] = []
+        visited = 0
+        while pending and visited < 20_000:
+            value = pending.pop()
+            visited += 1
+            if isinstance(value, dict):
+                raw_type = value.get("@type", "")
+                types = raw_type if isinstance(raw_type, list) else [raw_type]
+                if value.get("startDate") and any(
+                    "Event" in str(item) for item in types
+                ):
+                    candidates.append(value)
+                pending.extend(child for child in value.values() if isinstance(child, (dict, list)))
+            elif isinstance(value, list):
+                pending.extend(child for child in value if isinstance(child, (dict, list)))
+        for candidate in candidates:
+            payload = json.dumps(candidate, ensure_ascii=False)
+            events.extend(extract_jsonld_events(
+                f'<script type="application/ld+json">{payload}</script>', band, source_url
+            ))
+    return events
+
+
 
 _MONTHS = {
     "jan": 1, "january": 1, "enero": 1, "ene": 1,
@@ -429,7 +476,7 @@ def _discover_tour_page_urls(
     html: str,
     base_url: str,
     existing_urls: list[str],
-    max_urls: int = 5,
+    max_urls: int = 12,
 ) -> list[str]:
     """Discover a few same-domain tour/event pages linked from the official homepage."""
     from urllib.parse import urlparse, urlunparse
@@ -459,7 +506,7 @@ def _discover_tour_page_urls(
         if not canonical or canonical in existing or canonical in discovered:
             continue
         signal_text = f"{anchor.get_text(' ', strip=True)} {parsed.path}".casefold()
-        if any(signal in signal_text for signal in signals):
+        if any(signal in signal_text for signal in signals) or any(\n            str(anchor.get(attr) or "").casefold() in {"events", "tour", "concerts", "calendar"}\n            for attr in ("rel", "data-section", "data-testid")\n        ):
             discovered.append(canonical)
             if len(discovered) >= max_urls:
                 break
@@ -519,7 +566,7 @@ def check_official_site(
     )
     if base_page is not None:
         discovered_urls = _discover_tour_page_urls(
-            base_page.text, base_url, urls_to_check, max_urls=5
+            base_page.text, base_url, urls_to_check, max_urls=12
         )
         if discovered_urls:
             with ThreadPoolExecutor(max_workers=min(4, len(discovered_urls))) as executor:
@@ -532,7 +579,7 @@ def check_official_site(
             continue
 
         # 1) Structured sources first: JSON-LD and explicit tour tables.
-        jsonld_events = extract_jsonld_events(resp.text, band, url)
+        jsonld_events = extract_jsonld_events(resp.text, band, url)\n        embedded_events = extract_embedded_events(resp.text, band, url)
         for ev in jsonld_events:
             if region_matches(ev.get("country_code"), watch_regions):
                 found_events.append(ev)
