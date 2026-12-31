@@ -528,7 +528,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             if ext_ids.get("musicbrainz_mbid") or ext_ids.get("setlistfm_mbid"):
                 _run_source(
                     "Setlist.fm histórico",
-                    lambda: enrich_setlistfm_history(band, state, quota),
+                    lambda: (enrich_setlistfm_history(band, state, quota), [])[1],
                     progress, state, band_id, "setlistfm",
                 )
 
