@@ -165,6 +165,14 @@
       "type": "promoter",
       "url": "https://eventimliveasia.com/",
       "rss_url": null
+    },
+    {
+      "id": "ocesa-mexico",
+      "name": "OCESA",
+      "country": "MX",
+      "type": "promoter",
+      "url": "https://www.ocesa.com.mx/",
+      "rss_url": null
     }
   ],
   "bands": [
