@@ -472,13 +472,28 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             state.pop("_official_site_scan_blocked_urls", None)
 
         rss_has_configured_feeds = bool(band_sources.get("google_alerts_rss") or band_sources.get("rss_feeds"))
-        if (rss_has_configured_feeds or ai_router.text_extraction_available) and _source_is_due(quota, band_id, "rss", interval_h, force):
+        if not has_persisted_events and ai_router.text_extraction_available:
+            # Zero-result bands get a separate 72h discovery cadence, independent
+            # from the ordinary RSS marker. This ensures they are not starved just
+            # because a narrow single-market scan ran recently.
+            if _source_is_due(quota, band_id, "rss_discovery", 72, force):
+                def _run_zero_result_rss_discovery():
+                    discovered = fetch_rss_events(
+                        band, watch_regions, state, quota, ai_router,
+                        discovery_mode=True,
+                    )
+                    quota.mark_checked(band_id, "rss_discovery")
+                    return discovered
+
+                collected_events.extend(_run_source(
+                    "RSS discovery ampliado",
+                    _run_zero_result_rss_discovery,
+                    progress, state, band_id, "rss_discovery",
+                ))
+        elif (rss_has_configured_feeds or ai_router.text_extraction_available) and _source_is_due(quota, band_id, "rss", interval_h, force):
             collected_events.extend(_run_source(
                 "RSS/Atom",
-                lambda: fetch_rss_events(
-                    band, watch_regions, state, quota, ai_router,
-                    discovery_mode=not has_persisted_events,
-                ),
+                lambda: fetch_rss_events(band, watch_regions, state, quota, ai_router),
                 progress, state, band_id, "rss",
             ))
 
