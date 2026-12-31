@@ -620,15 +620,16 @@ class FreeAIRouter:
                 message = data.get("message") or {}
                 content = message.get("content")
                 done_reason = str(data.get("done_reason") or "").lower()
+                valid_json = False
                 if isinstance(content, str) and content.strip():
                     _events, valid_json = _parse_json_array(content)
-                    if valid_json:
+                    if valid_json and done_reason != "length":
                         self._diagnostics["last_ollama_error"] = None
                         self._diagnostics["ollama_attempts"] = attempt
                         self._diagnostics["ollama_eval_tokens"] = data.get("eval_count")
                         self._diagnostics["ollama_done_reason"] = done_reason or None
                         return content
-                    failure = "invalid JSON response"
+                    failure = "invalid JSON response" if not valid_json else "generation reached token limit"
                 elif done_reason == "length":
                     failure = "generation reached token limit before producing content"
                 else:
@@ -637,7 +638,7 @@ class FreeAIRouter:
                 self._diagnostics["last_ollama_error"] = (
                     f"{failure} (attempt {attempt}/{len(budgets)}, budget={token_budget})"
                 )
-                if attempt < len(budgets) and (done_reason == "length" or not content):
+                if attempt < len(budgets) and (done_reason == "length" or not content or not valid_json):
                     self._diagnostics["ollama_retries"] = self._diagnostics.get("ollama_retries", 0) + 1
                     continue
                 return None
