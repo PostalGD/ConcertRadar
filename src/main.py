@@ -74,6 +74,22 @@ def load_json(path: Path, default: dict) -> dict:
     with path.open("r", encoding="utf-8") as f:
         return json.load(f)
 
+def _merge_seed_venues(runtime_cfg: dict, seed_cfg: dict) -> bool:
+    """Add curated seed venues without replacing user-managed venue records."""
+    runtime_venues = runtime_cfg.setdefault("venues", [])
+    known_ids = {
+        str(venue.get("id")) for venue in runtime_venues
+        if isinstance(venue, dict) and venue.get("id")
+    }
+    added = [
+        dict(venue) for venue in (seed_cfg.get("venues") or [])
+        if isinstance(venue, dict) and venue.get("id")
+        and str(venue["id"]) not in known_ids
+    ]
+    runtime_venues.extend(added)
+    return bool(added)
+
+
 
 def save_json(path: Path, data: dict) -> None:
     """Guarda JSON mediante reemplazo atómico y limpia temporales ante cualquier fallo."""
@@ -405,6 +421,9 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
         seed = load_json(BANDS_SEED_PATH, {"defaults": {}, "bands": []})
         save_json(BANDS_PATH, seed)
     bands_cfg = load_json(BANDS_PATH, {"defaults": {}, "bands": []})
+    seed_cfg = load_json(BANDS_SEED_PATH, {"defaults": {}, "bands": [], "venues": []})
+    # Merge only new venue IDs; preserve all personal runtime configuration.
+    bands_modified = _merge_seed_venues(bands_cfg, seed_cfg)
     state = load_json(STATE_PATH, {})
     events_data = load_json(EVENTS_PATH, {"schema_version": "1.0", "updated_at": None, "events": []})
 
@@ -415,7 +434,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     # 1. Procesar comandos de Telegram desde Android
     if progress:
         print("[1/5] Procesando comandos y preparando bandas...", flush=True)
-    bands_modified = process_telegram_commands(bands_cfg, state, quota, events_data)
+    bands_modified = process_telegram_commands(bands_cfg, state, quota, events_data) or bands_modified
 
     collected_events: list[dict] = []
     bands = [b for b in bands_cfg.get("bands", []) if b.get("active", True)]
