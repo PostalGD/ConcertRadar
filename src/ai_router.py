@@ -399,18 +399,20 @@ class FreeAIRouter:
             f"Contenido a analizar:\n{selected_text}"
         )
 
-        # Local inference first, then opt-in free-tier cloud fallbacks.
-        # Groq remains last because its shared free quota is deliberately small.
+        # Local inference first, then explicitly enabled and quota-eligible free tiers.
+        # Never call a cloud provider merely to discover that its local quota is exhausted.
         providers = [("ollama-qwen3-4b", self._call_ollama_text)]
         import time
         if _gemini_free_tier_enabled() and os.getenv("GEMINI_API_KEY") and self.quota_manager is not None and self.quota_manager.can_use("gemini") and time.monotonic() >= self._gemini_cooldown_until:
             providers.append(("gemini-flash-lite", self._call_gemini_text))
         if _cloudflare_free_tier_enabled() and os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN") and self.quota_manager is not None and self.quota_manager.can_use("cloudflare") and time.monotonic() >= self._cloudflare_cooldown_until:
             providers.append(("cloudflare-glm-4.7-flash", self._call_cloudflare_text))
-        if GROQ_FREE_TIER_ENABLED:
-            # Always run the cheap local preflight in _call_groq_text when earlier
-            # providers fail, so missing credentials/quota are recorded explicitly.
-            # The method exits before any network call when the key is absent.
+        if (
+            GROQ_FREE_TIER_ENABLED
+            and os.getenv("GROQ_API_KEY")
+            and self.quota_manager is not None
+            and self.quota_manager.can_use("groq")
+        ):
             providers.append(("groq-gpt-oss", self._call_groq_text))
 
         for name, fn in providers:
@@ -598,7 +600,7 @@ class FreeAIRouter:
                             },
                         ],
                         "stream": False,
-                        "think": _ollama_thinking_enabled(),
+                        "think": False,  # Thinking consumed the full generation budget before JSON was emitted.
                         "format": OLLAMA_EVENT_SCHEMA,
                         "options": {
                             "temperature": 0.1,
