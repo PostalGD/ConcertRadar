@@ -401,7 +401,9 @@ class FreeAIRouter:
 
         # Local inference first, then explicitly enabled and quota-eligible free tiers.
         # Never call a cloud provider merely to discover that its local quota is exhausted.
-        providers = [("ollama-qwen3-4b", self._call_ollama_text)]
+        providers = []
+        if _ollama_enabled():
+            providers.append(("ollama-qwen3-4b", self._call_ollama_text))
         import time
         if _gemini_free_tier_enabled() and os.getenv("GEMINI_API_KEY") and self.quota_manager is not None and self.quota_manager.can_use("gemini") and time.monotonic() >= self._gemini_cooldown_until:
             providers.append(("gemini-flash-lite", self._call_gemini_text))
