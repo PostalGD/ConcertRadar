@@ -110,11 +110,13 @@ Los feeds RSS y Atom configurados, los feeds descubiertos en promotoras y los fe
 
 ## IA opcional y control de costes
 
-La extracción semántica prioriza Ollama local (GPU si está disponible), sin cuota ni coste por petición. Groq Free queda como respaldo cuando Ollama no está disponible o devuelve una respuesta inválida. `ZERO_COST_MODE = True` sigue bloqueando proveedores con riesgo de facturación, OCR cloud y transcripción. Tener otras claves en `.env` no activa esos servicios.
+La extracción semántica prioriza Ollama local (GPU si está disponible), sin cuota ni coste por petición. La cascada es: Ollama local → Gemini API Free (opt-in explícito) → Cloudflare Workers AI Free (opt-in explícito) → Groq Free. `ZERO_COST_MODE = True` bloquea proveedores con riesgo de facturación, OCR cloud y transcripción. Tener una clave en `.env` no activa por sí sola un proveedor cloud.
 
-Ollama es opcional: se configura con `OLLAMA_ENABLED=true`, `OLLAMA_BASE_URL=http://127.0.0.1:11434` y `OLLAMA_MODEL=qwen3.5:4b` (o el modelo local instalado que se configure). Radar comprueba `/api/tags` con timeout corto y cachea el resultado durante 30 segundos para no sondear localhost en cada extracción. Las peticiones usan `/api/chat` con salida estructurada mediante JSON Schema (array raíz), entrada limitada a 6.000 caracteres, contexto de 8.192 tokens, generación inicial de hasta 4.096 tokens y un único reintento acotado de hasta 8.192 tokens cuando la respuesta sale vacía, truncada o no es JSON válido. El timeout por petición es de 180 segundos por defecto y se puede ajustar mediante `OLLAMA_REQUEST_TIMEOUT_SECONDS`; el razonamiento (`think`) se desactiva en la petición para evitar que Qwen3.5 consuma el presupuesto sin emitir el JSON requerido. Si una petición local falla, se aplica un cooldown de 60 segundos para evitar repetir esperas largas. No se reserva cuota cloud para Ollama. Si no está instalado, apagado o no responde, Radar continúa con las fuentes deterministas y los proveedores gratuitos explícitamente habilitados y dentro de cuota.
+Ollama se configura con `OLLAMA_ENABLED=true`, `OLLAMA_BASE_URL=http://127.0.0.1:11434` y `OLLAMA_MODEL`. Radar comprueba `/api/tags`, detecta los modelos ya instalados y nunca descarga modelos automáticamente. Si el modelo configurado devuelve JSON inválido, prueba `qwen3:4b-instruct` solo si ya está instalado; cuando un modelo funciona, lo prioriza durante el resto de esa ejecución. Las peticiones usan `/api/chat` con JSON Schema (array raíz), entrada limitada a 6.000 caracteres, contexto de 8.192 tokens y un reintento mayor únicamente cuando la generación se trunca. `think=false` evita que el razonamiento consuma el presupuesto sin emitir el JSON requerido. Un fallo abre un cooldown local de 60 segundos.
 
-Groq usa `openai/gpt-oss-120b` como respaldo, sin fallback a un segundo modelo ante errores o 429. No actualices al plan Developer ni configures facturación para Radar.
+Gemini usa por defecto `gemini-3.5-flash-lite` y salida JSON estructurada con el mismo esquema de eventos. Para activarlo, configura `GEMINI_API_KEY` y `GEMINI_FREE_TIER_ENABLED=true` únicamente si el proyecto de Google AI Studio no tiene una cuenta de facturación asociada y conserva acceso al nivel gratuito. El límite interno es de 80 peticiones/día; Google aplica además sus propias cuotas y elegibilidad. No habilites esta opción en un proyecto con facturación. Cloudflare y Groq siguen sujetos a sus opt-ins y límites internos.
+
+Groq usa `openai/gpt-oss-120b` como último respaldo. No actualices a planes de pago ni configures facturación para Radar.
 
 
 ### Límites internos de Groq Free
@@ -126,7 +128,7 @@ Los límites internos reducen el riesgo de alcanzar las cuotas de Groq, pero no 
 
 ### Descubrimiento internacional mediante Google News
 
-Cuando Ollama local está disponible, cada banda consulta una edición regional de Google News en cada ciclo RSS. La edición rota diariamente entre Estados Unidos, Reino Unido, España, Alemania, Francia, Japón y Corea del Sur; la rotación es determinista por banda y día, por lo que cubre los siete mercados en una semana sin multiplicar por siete las peticiones de cada pasada. Se incluyen términos de conciertos en varios idiomas. Las fechas del artículo no se consideran fechas de concierto: la IA debe extraer una fecha explícita del anuncio y el validador rechaza eventos incompletos.
+Cuando hay un proveedor de extracción disponible, cada banda consulta una edición regional de Google News en su ciclo RSS normal. La edición rota entre Estados Unidos, Reino Unido, España, Alemania, Francia, Japón y Corea del Sur. Las bandas sin ningún evento persistido reciben además una búsqueda ampliada independiente cada 72 horas: tres mercados por pasada y alias del artista (máximo cuatro términos), sin repetir búsquedas en cada ejecución. Se incluyen términos de conciertos en varios idiomas. Las fechas del artículo no se consideran fechas de concierto: la IA debe extraer una fecha explícita del anuncio y el validador rechaza eventos incompletos.
 
 
 ### YouTube público sin API key
