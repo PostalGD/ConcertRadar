@@ -48,5 +48,5 @@ def test_tinysearch_uses_current_tinyfish_api_contract(monkeypatch):
     assert captured["params"]["location"]
     assert captured["params"]["language"]
     assert "Confirmed live concert dates in Tokyo." in ai.text
-    assert quota.get_summary()["daily"]["tinyfetch"] == "1/900"
+    assert quota.get_summary()["daily"]["tinyfetch"] == "1/50"
     assert quota.state["last_checked"]["band"]["tinysearch"]
