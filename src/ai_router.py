@@ -73,6 +73,27 @@ def _ollama_model() -> str:
     return os.getenv("OLLAMA_MODEL", OLLAMA_MODEL)
 
 
+def _ollama_int_setting(name: str, default: int) -> int:
+    """Read .env-backed numeric settings at call time; reject unsafe values."""
+    try:
+        value = int(os.getenv(name, str(default)))
+    except (TypeError, ValueError):
+        return default
+    return max(1, min(value, 32768))
+
+
+def _ollama_float_setting(name: str, default: float) -> float:
+    try:
+        value = float(os.getenv(name, str(default)))
+    except (TypeError, ValueError):
+        return default
+    return max(1.0, min(value, 900.0))
+
+
+def _ollama_thinking_enabled() -> bool:
+    return _env_flag("OLLAMA_THINKING_ENABLED", OLLAMA_THINKING_ENABLED)
+
+
 def _gemini_model() -> str:
     return os.getenv("GEMINI_MODEL", GEMINI_MODEL)
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
@@ -554,9 +575,14 @@ class FreeAIRouter:
                 self._diagnostics["last_ollama_error"] = "Ollama availability probe failed or is in cooldown"
             return None
 
-        budgets = [OLLAMA_MAX_COMPLETION_TOKENS]
-        if OLLAMA_RETRY_COMPLETION_TOKENS > OLLAMA_MAX_COMPLETION_TOKENS:
-            budgets.append(OLLAMA_RETRY_COMPLETION_TOKENS)
+        first_budget = _ollama_int_setting("OLLAMA_MAX_COMPLETION_TOKENS", OLLAMA_MAX_COMPLETION_TOKENS)
+        retry_budget = _ollama_int_setting("OLLAMA_RETRY_COMPLETION_TOKENS", OLLAMA_RETRY_COMPLETION_TOKENS)
+        context_tokens = _ollama_int_setting("OLLAMA_CONTEXT_TOKENS", OLLAMA_CONTEXT_TOKENS)
+        input_limit = _ollama_int_setting("OLLAMA_MAX_INPUT_CHARS", OLLAMA_MAX_INPUT_CHARS)
+        request_timeout = _ollama_float_setting("OLLAMA_REQUEST_TIMEOUT_SECONDS", OLLAMA_REQUEST_TIMEOUT_SECONDS)
+        budgets = [first_budget]
+        if retry_budget > first_budget:
+            budgets.append(retry_budget)
 
         for attempt, token_budget in enumerate(budgets, start=1):
             try:
@@ -568,20 +594,20 @@ class FreeAIRouter:
                             {"role": "system", "content": SYSTEM_PROMPT},
                             {
                                 "role": "user",
-                                "content": user_prompt[:OLLAMA_MAX_INPUT_CHARS],
+                                "content": user_prompt[:input_limit],
                             },
                         ],
                         "stream": False,
-                        "think": OLLAMA_THINKING_ENABLED,
+                        "think": _ollama_thinking_enabled(),
                         "format": OLLAMA_EVENT_SCHEMA,
                         "options": {
                             "temperature": 0.1,
                             "num_predict": token_budget,
-                            "num_ctx": OLLAMA_CONTEXT_TOKENS,
+                            "num_ctx": context_tokens,
                         },
                         "keep_alive": "30m",
                     },
-                    timeout=OLLAMA_REQUEST_TIMEOUT_SECONDS,
+                    timeout=request_timeout,
                 )
                 if response.status_code != 200:
                     import time
