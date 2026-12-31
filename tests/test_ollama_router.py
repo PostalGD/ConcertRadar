@@ -49,10 +49,13 @@ def test_ollama_request_uses_bounded_local_chat_api(monkeypatch):
 
     assert router._call_ollama_text("x" * 10000) == "[]"
     assert captured["url"] == "http://127.0.0.1:11434/api/chat"
-    assert captured["json"]["model"] == "qwen3:4b-instruct"
+    assert captured["json"]["model"] == "qwen3.5:4b"
     assert captured["json"]["stream"] is False
     assert len(captured["json"]["messages"][1]["content"]) == ai_router_module.OLLAMA_MAX_INPUT_CHARS
     assert captured["json"]["options"]["num_predict"] == ai_router_module.OLLAMA_MAX_COMPLETION_TOKENS
+    assert captured["json"]["options"]["num_ctx"] == ai_router_module.OLLAMA_CONTEXT_TOKENS
+    assert captured["json"]["think"] is True
+    assert captured["timeout"] == ai_router_module.OLLAMA_REQUEST_TIMEOUT_SECONDS
 
 
 def test_ollama_is_used_when_groq_is_unavailable(monkeypatch):
@@ -224,3 +227,63 @@ def test_ai_router_reports_malformed_ollama_response(monkeypatch):
     assert "invalid JSON response" in router.get_diagnostics()["last_error"]
     assert router.get_diagnostics()["provider_errors"]["ollama-qwen3-4b"] == 1
 
+
+
+
+def test_ollama_retries_once_with_larger_budget_after_length(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    monkeypatch.setattr(ai_router_module, "OLLAMA_MAX_COMPLETION_TOKENS", 4096)
+    monkeypatch.setattr(ai_router_module, "OLLAMA_RETRY_COMPLETION_TOKENS", 8192)
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    calls = []
+
+    def fake_post(url, **kwargs):
+        calls.append(kwargs["json"]["options"]["num_predict"])
+        if len(calls) == 1:
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: {
+                    "message": {"content": "", "thinking": "still reasoning"},
+                    "done_reason": "length",
+                    "eval_count": 4096,
+                },
+            )
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: {
+                "message": {"content": '[{"date_local":"2027-07-18","city":"Berlin"}]'},
+                "done_reason": "stop",
+                "eval_count": 5200,
+            },
+        )
+
+    monkeypatch.setattr(ai_router_module.requests, "post", fake_post)
+    result = router._call_ollama_text("concert announcement")
+
+    assert result == '[{"date_local":"2027-07-18","city":"Berlin"}]'
+    assert calls == [4096, 8192]
+    assert router.get_diagnostics()["ollama_retries"] == 1
+    assert router.get_diagnostics()["ollama_attempts"] == 2
+
+
+def test_ollama_does_not_retry_valid_empty_array(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    router = FreeAIRouter()
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    calls = []
+
+    def fake_post(url, **kwargs):
+        calls.append(kwargs["json"]["options"]["num_predict"])
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: {
+                "message": {"content": "[]"},
+                "done_reason": "stop",
+                "eval_count": 30,
+            },
+        )
+
+    monkeypatch.setattr(ai_router_module.requests, "post", fake_post)
+    assert router._call_ollama_text("no events") == "[]"
+    assert len(calls) == 1
