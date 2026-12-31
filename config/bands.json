@@ -36,15 +36,6 @@
       "type": "venue",
       "url": "https://www.so36.com/tickets",
       "rss_url": null
-    },
-    {
-      "id": "yes24-live-hall-seoul",
-      "name": "YES24 LIVE HALL",
-      "country": "KR",
-      "city": "Seoul",
-      "type": "venue",
-      "url": "https://ticket.yes24.com/English/Genre/Concert",
-      "rss_url": null
     }
   ],
   "defaults": {
