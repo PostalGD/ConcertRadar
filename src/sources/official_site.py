@@ -623,7 +623,23 @@ def check_official_site(
             exclude_keywords=band.get("exclude_keywords"),
         )
         if _provider is not None:
-            page_hashes[url] = new_hash
+            # A valid [] is conclusive only when the page contains no concrete
+            # date evidence. Otherwise keep it eligible for a later retry: small
+            # local models can miss dates in dense calendars even with valid JSON.
+            has_date_evidence = bool(re.search(
+                r"\\b20\\d{2}[-/.]\\d{1,2}[-/.]\\d{1,2}\\b|"
+                r"\\b\\d{1,2}[./-]\\d{1,2}[./-]20\\d{2}\\b|"
+                r"\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|"
+                r"enero|febrero|marzo|abril|mayo|junio|julio|agosto|"
+                r"septiembre|octubre|noviembre|diciembre)\\w*\\s+\\d{1,2}\\b",
+                visible_text, flags=re.IGNORECASE,
+            ))
+            if ai_events or not has_date_evidence:
+                page_hashes[url] = new_hash
+            else:
+                state["_official_site_ai_empty_with_date_signals"] = (
+                    state.get("_official_site_ai_empty_with_date_signals", 0) + 1
+                )
         for item in ai_events:
             if not item.get("date_local") or not item.get("city"):
                 continue
