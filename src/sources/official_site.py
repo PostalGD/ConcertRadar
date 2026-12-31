@@ -534,7 +534,10 @@ def check_official_site(
 
     hints = sources.get("tour_path_hints") or []
     urls_to_check = [base_url] + [urljoin(base_url.rstrip("/") + "/", h.lstrip("/")) for h in hints]
-    urls_to_check = list(dict.fromkeys(urls_to_check))
+    # Bound total per-band work: retries on several slow subpages previously
+    # allowed one artist (e.g. Arctic Monkeys) to stall a full crawl for minutes.
+    max_pages_per_band = 8
+    urls_to_check = list(dict.fromkeys(urls_to_check))[:max_pages_per_band]
 
     found_events: list[dict[str, Any]] = []
     page_hashes = state.setdefault("page_hashes", {})
@@ -554,7 +557,7 @@ def check_official_site(
         if robots_status == "unavailable":
             return url, None, False
         try:
-            response = request_get(url, headers={"User-Agent": USER_AGENT}, timeout=12)
+            response = request_get(url, headers={"User-Agent": USER_AGENT}, timeout=8)
             if response.status_code != 200:
                 return url, None, False
             return url, response, True
@@ -572,7 +575,8 @@ def check_official_site(
     )
     if base_page is not None:
         discovered_urls = _discover_tour_page_urls(
-            base_page.text, base_url, urls_to_check, max_urls=12
+            base_page.text, base_url, urls_to_check,
+            max_urls=max(0, max_pages_per_band - len(urls_to_check)),
         )
         if discovered_urls:
             with ThreadPoolExecutor(max_workers=min(4, len(discovered_urls))) as executor:
