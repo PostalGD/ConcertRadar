@@ -383,7 +383,10 @@ class FreeAIRouter:
             providers.append(("gemini-flash-lite", self._call_gemini_text))
         if _cloudflare_free_tier_enabled() and os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN") and self.quota_manager is not None and self.quota_manager.can_use("cloudflare") and time.monotonic() >= self._cloudflare_cooldown_until:
             providers.append(("cloudflare-glm-4.7-flash", self._call_cloudflare_text))
-        if GROQ_FREE_TIER_ENABLED and os.getenv("GROQ_API_KEY") and self.quota_manager is not None and self.quota_manager.can_use("groq"):
+        if GROQ_FREE_TIER_ENABLED:
+            # Always run the cheap local preflight in _call_groq_text when earlier
+            # providers fail, so missing credentials/quota are recorded explicitly.
+            # The method exits before any network call when the key is absent.
             providers.append(("groq-gpt-oss", self._call_groq_text))
 
         for name, fn in providers:
