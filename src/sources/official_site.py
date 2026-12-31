@@ -23,7 +23,7 @@ from src.ai_router import FreeAIRouter
 from src.quota_manager import QuotaManager
 from src.utils import (
     USER_AGENT,
-    check_robots_txt_status,
+    check_robots_txt_status as check_robots_txt,
     compute_hash,
     has_tour_keywords,
     is_excluded,
@@ -57,6 +57,14 @@ _COUNTRY_CODES = {
     "DK": "DK", "DNK": "DK", "DENMARK": "DK",
     "FI": "FI", "FIN": "FI", "FINLAND": "FI",
 }
+
+
+def _robots_status(url: str) -> str:
+    """Normalize tri-state robots results while retaining legacy bool monkeypatch support."""
+    result = check_robots_txt(url)
+    if isinstance(result, bool):
+        return "allowed" if result else "blocked"
+    return result if result in {"allowed", "blocked", "unavailable"} else "unavailable"
 
 def _normalize_country_code(value: Any) -> str | None:
     if isinstance(value, dict):
