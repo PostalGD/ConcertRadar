@@ -387,3 +387,8 @@ def test_ollama_probe_caches_installed_model_names(monkeypatch):
 
     assert router._ollama_available() is True
     assert router._ollama_installed_models == {"qwen3.5:4b", "qwen3:4b-instruct"}
+
+
+
+def test_ollama_request_timeout_has_safe_default():
+    assert ai_router_module.OLLAMA_REQUEST_TIMEOUT_SECONDS == 45.0
