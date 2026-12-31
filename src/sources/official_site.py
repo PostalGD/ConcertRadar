@@ -584,6 +584,20 @@ def check_official_site(
 
     scan_successful = all(successful for _url, _resp, successful in fetched_pages)
     state["_official_site_scan_blocked_urls"] = blocked_urls
+
+    # Rotate the processing order when a page budget is reached. This lets
+    # later pages receive AI analysis on the next retry instead of starving
+    # behind the same homepage/tour routes forever.
+    ai_page_budget = 2
+    cursor_key = f"_official_site_ai_cursor:{band['id']}"
+    ai_cursor = int(state.get(cursor_key, 0) or 0)
+    if fetched_pages:
+        ai_cursor %= len(fetched_pages)
+        fetched_pages = fetched_pages[ai_cursor:] + fetched_pages[:ai_cursor]
+    ai_pages_attempted = 0
+    ai_budget_exhausted = False
+    poster_attempted = False
+
     for url, resp, _successful in fetched_pages:
         if resp is None:
             continue
@@ -614,8 +628,12 @@ def check_official_site(
             page_hashes[url] = new_hash
             continue
 
-        # 3a) OCR de carteles de gira si hay imágenes relevantes
-        found_events.extend(_extract_poster_events(soup, url, band, watch_regions, ai_router))
+        # OCR is expensive and should not run across every page in one band.
+        # One representative poster per band/run is enough; deterministic
+        # structured extraction still runs on every fetched page.
+        if not poster_attempted and ai_router is not None:
+            poster_attempted = True
+            found_events.extend(_extract_poster_events(soup, url, band, watch_regions, ai_router))
 
         if not has_tour_keywords(visible_text):
             page_hashes[url] = new_hash
@@ -627,6 +645,13 @@ def check_official_site(
             page_hashes[url] = new_hash
             continue
 
+        if ai_pages_attempted >= ai_page_budget:
+            # Leave this page unhashed so the rotating cursor can revisit it
+            # with AI on a later run; JSON-LD/tables above were still extracted.
+            ai_budget_exhausted = True
+            continue
+
+        ai_pages_attempted += 1
         # No marcar la página como procesada si no hubo proveedor disponible: se reintentará.
         ai_events, _provider = ai_router.extract_events_from_text(
             band_name=band["name"],
@@ -681,7 +706,11 @@ def check_official_site(
                 "notified": False,
             })
 
-    state["_official_site_scan_incomplete"] = not scan_successful
-    if scan_successful:
+    if ai_budget_exhausted and fetched_pages:
+        state[cursor_key] = (ai_cursor + ai_pages_attempted) % len(fetched_pages)
+    else:
+        state.pop(cursor_key, None)
+    state["_official_site_scan_incomplete"] = not scan_successful or ai_budget_exhausted
+    if scan_successful and not ai_budget_exhausted:
         quota.mark_checked(band["id"], "official_site")
     return found_events
