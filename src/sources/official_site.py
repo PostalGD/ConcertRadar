@@ -217,6 +217,152 @@ def extract_jsonld_events(html: str, band: dict, source_url: str) -> list[dict[s
     return events
 
 
+
+_MONTHS = {
+    "jan": 1, "january": 1, "enero": 1, "ene": 1,
+    "feb": 2, "february": 2, "febrero": 2,
+    "mar": 3, "march": 3, "marzo": 3,
+    "apr": 4, "april": 4, "abril": 4, "abr": 4,
+    "may": 5, "mayo": 5,
+    "jun": 6, "june": 6, "junio": 6,
+    "jul": 7, "july": 7, "julio": 7,
+    "aug": 8, "august": 8, "agosto": 8, "ago": 8,
+    "sep": 9, "sept": 9, "september": 9, "septiembre": 9,
+    "oct": 10, "october": 10, "octubre": 10,
+    "nov": 11, "november": 11, "noviembre": 11,
+    "dec": 12, "december": 12, "diciembre": 12, "dic": 12,
+}
+_DATE_PATTERNS = (
+    re.compile(r"(?<!\d)(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)"),
+    re.compile(r"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](20\d{2})(?!\d)"),
+    re.compile(
+        r"\b(\d{1,2})\s+([A-Za-zÀ-ÿ.]+)\s+(20\d{2})\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b([A-Za-zÀ-ÿ.]+)\s+(\d{1,2})(?:st|nd|rd|th)?[,]?\s+(20\d{2})\b",
+        re.IGNORECASE,
+    ),
+)
+_DATE_HEADER_HINTS = ("date", "datum", "fecha", "data", "日付", "날짜")
+_CITY_HEADER_HINTS = ("city", "town", "location", "venue city", "stadt", "ciudad", "ville", "都市", "도시")
+_VENUE_HEADER_HINTS = ("venue", "club", "hall", "場所", "会場", "장소")
+_EVENT_HEADER_HINTS = ("event", "show", "concert", "festival", "artist", "イベント", "공연")
+
+
+def _parse_explicit_date(value: str) -> str | None:
+    """Parse only dates carrying an explicit four-digit year; never infer a year."""
+    text = " ".join((value or "").split())
+    for index, pattern in enumerate(_DATE_PATTERNS):
+        match = pattern.search(text)
+        if not match:
+            continue
+        try:
+            if index == 0:
+                year, month, day = map(int, match.groups())
+            elif index == 1:
+                day, month, year = map(int, match.groups())
+            elif index == 2:
+                day, month_name, year = match.groups()
+                month = _MONTHS.get(month_name.casefold().rstrip("."))
+                if month is None:
+                    continue
+                day, year = int(day), int(year)
+            else:
+                month_name, day, year = match.groups()
+                month = _MONTHS.get(month_name.casefold().rstrip("."))
+                if month is None:
+                    continue
+                day, year = int(day), int(year)
+            return date(year, month, day).isoformat()
+        except (ValueError, TypeError):
+            continue
+    return None
+
+
+def extract_tabular_tour_events(html: str, band: dict, source_url: str) -> list[dict[str, Any]]:
+    """Extract explicit date/city rows from tour tables without spending AI quota."""
+    soup = BeautifulSoup(html, "html.parser")
+    events: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for table in soup.find_all("table"):
+        rows = table.find_all("tr")
+        if len(rows) < 2:
+            continue
+        header_cells = rows[0].find_all(["th", "td"], recursive=False)
+        headers = [" ".join(cell.stripped_strings).casefold() for cell in header_cells]
+        if not headers:
+            continue
+
+        def column_index(hints: tuple[str, ...]) -> int | None:
+            for index, header in enumerate(headers):
+                if any(hint in header for hint in hints):
+                    return index
+            return None
+
+        date_index = column_index(_DATE_HEADER_HINTS)
+        city_index = column_index(_CITY_HEADER_HINTS)
+        venue_index = column_index(_VENUE_HEADER_HINTS)
+        event_index = column_index(_EVENT_HEADER_HINTS)
+        # A table must explicitly identify both date and place; generic dated
+        # news tables are not enough to become concert records.
+        if date_index is None or (city_index is None and venue_index is None):
+            continue
+
+        for row in rows[1:]:
+            cells = row.find_all(["th", "td"], recursive=False)
+            if len(cells) <= date_index:
+                continue
+            values = [" ".join(cell.stripped_strings) for cell in cells]
+            date_local = _parse_explicit_date(values[date_index])
+            if not date_local:
+                continue
+            city = values[city_index].strip() if city_index is not None and city_index < len(values) else ""
+            venue = values[venue_index].strip() if venue_index is not None and venue_index < len(values) else ""
+            event_label = values[event_index].strip() if event_index is not None and event_index < len(values) else ""
+            if not city and venue:
+                # A venue-only row is insufficient: do not mistake a room name for a city.
+                continue
+            if not city:
+                continue
+            if not venue and event_label:
+                venue = None
+            if not venue and not event_label:
+                # Date + city alone is accepted only in an explicitly labelled
+                # tour/show table, where the table structure is strong evidence.
+                table_label = " ".join(headers)
+                if not any(term in table_label for term in _EVENT_HEADER_HINTS):
+                    continue
+            key = (date_local, city.casefold(), (venue or "").casefold())
+            if key in seen:
+                continue
+            seen.add(key)
+            events.append({
+                "event_key": make_event_key(band["id"], date_local, city, venue),
+                "band_id": band["id"],
+                "band_name": band["name"],
+                "date_local": date_local,
+                "time_local": None,
+                "timezone": None,
+                "venue": venue,
+                "venue_address": None,
+                "city": city,
+                "country_code": None,
+                "status": "announced",
+                "price_min": None,
+                "price_max": None,
+                "currency": None,
+                "ticket_url": None,
+                "source_type": "official_site_table",
+                "source_url": source_url,
+                "confidence": 0.88,
+                "raw_evidence": f"Tour table: {' | '.join(values)[:150]}",
+                "first_seen_at": utc_now_iso(),
+                "notified": False,
+            })
+    return events
+
+
 def _extract_poster_events(
     soup: BeautifulSoup,
     page_url: str,
@@ -385,14 +531,18 @@ def check_official_site(
         if resp is None:
             continue
 
-        # 1) Intento sin IA: JSON-LD Schema.org/Event
+        # 1) Structured sources first: JSON-LD and explicit tour tables.
         jsonld_events = extract_jsonld_events(resp.text, band, url)
         for ev in jsonld_events:
             if region_matches(ev.get("country_code"), watch_regions):
                 found_events.append(ev)
-        if jsonld_events:
-            continue
+        tabular_events = extract_tabular_tour_events(resp.text, band, url)
+        for ev in tabular_events:
+            if region_matches(ev.get("country_code"), watch_regions):
+                found_events.append(ev)
 
+        # Do not stop after JSON-LD/table extraction: AI may still enrich the
+        # page with dates not represented in structured markup.
         # 2) Detección de cambios por hash
         soup = BeautifulSoup(resp.text, "html.parser")
         visible_text = soup.get_text(separator=" ", strip=True)
