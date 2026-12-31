@@ -233,7 +233,7 @@ def fetch_tavily_events(
         return []
 
     snippets = "\n".join(
-        f"- {r.get('title', '')} ({r.get('url', '')}): {r.get('content', '')[:350]}"
+        f"- {r.get('title', '')} ({r.get('url', '')}): {r.get('snippet', '')[:350]}"
         for r in results
     )
     first_url = results[0].get("url", "https://tavily.com") if results else "https://tavily.com"
