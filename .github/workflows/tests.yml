@@ -14,6 +14,11 @@ jobs:
   pytest:
     runs-on: ubuntu-latest
     steps:
+      # GitHub serves this repository using SHA-256 object IDs. Configure
+      # git init before actions/checkout creates its temporary repository.
+      - name: Configure Git object format
+        run: git config --global init.defaultObjectFormat sha256
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
