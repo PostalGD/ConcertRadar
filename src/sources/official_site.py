@@ -585,8 +585,9 @@ def check_official_site(
             continue
 
         # 1) Structured sources first: JSON-LD and explicit tour tables.
-        jsonld_events = extract_jsonld_events(resp.text, band, url)\n        embedded_events = extract_embedded_events(resp.text, band, url)
-        for ev in jsonld_events:
+        jsonld_events = extract_jsonld_events(resp.text, band, url)
+        embedded_events = extract_embedded_events(resp.text, band, url)
+        for ev in jsonld_events + embedded_events:
             if region_matches(ev.get("country_code"), watch_regions):
                 found_events.append(ev)
         tabular_events = extract_tabular_tour_events(resp.text, band, url)
