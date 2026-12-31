@@ -308,7 +308,7 @@ def _run_source(
         # A stale pre-existing cadence marker is not proof that this attempt
         # completed. Connectors with explicit acknowledgement must refresh it.
         acknowledgement_required = {
-            "official_site", "ical", "youtube_rss", "bluesky",
+            "official_site", "ical", "youtube_rss", "rss_discovery", "bluesky",
             "youtube", "ticketmaster", "tavily", "serpapi", "tinysearch", "setlistfm",
         }
         current_check = (
