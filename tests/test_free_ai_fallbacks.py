@@ -37,7 +37,7 @@ def test_gemini_is_opt_in_and_counts_usage_before_request(monkeypatch):
     assert "ollama-qwen3-4b" not in router.get_diagnostics()["provider_errors"]
     assert captured["headers"] == {"x-goog-api-key": "test-key"}
     assert captured["json"]["generationConfig"]["responseMimeType"] == "application/json"
-    assert captured["json"]["generationConfig"]["responseJsonSchema"] == ai_router_module.OLLAMA_EVENT_SCHEMA
+    assert captured["json"]["generationConfig"]["responseJsonSchema"] == ai_router_module._gemini_response_schema()
     assert state["quotas"]["daily_counts"]["gemini"] == 1
 
 
@@ -144,3 +144,15 @@ def test_gemini_env_opt_in_is_read_at_call_time(monkeypatch):
     assert provider == "gemini-flash-lite"
     assert events[0]["city"] == "Berlin"
     assert captured["url"].endswith("/gemini-3.5-flash-lite:generateContent")
+
+
+
+def test_gemini_schema_converts_nullable_types_to_supported_schema():
+    schema = ai_router_module._gemini_response_schema()
+    properties = schema["items"]["properties"]
+
+    assert properties["time_local"]["type"] == "string"
+    assert properties["time_local"]["nullable"] is True
+    assert properties["price_min"]["type"] == "number"
+    assert properties["price_min"]["nullable"] is True
+    assert "additionalProperties" not in schema["items"]
