@@ -23,6 +23,8 @@ DAILY_LIMITS = {
     "youtube_search": 90,   # Límite oficial: 100 search.list/día
     "tinyfetch": 900,       # Límite oficial: 1.000 URLs/día
     "resend": 95,           # Límite oficial: 100 correos/día
+    "tinyfetch": 50,         # Conservative project cap; provider free allowance varies.
+    "setlistfm": 50,         # Conservative project cap for weekly historical enrichment.
 }
 
 MONTHLY_LIMITS = {
