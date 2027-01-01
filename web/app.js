@@ -557,10 +557,7 @@ function openBandModal(bandId) {
 
 
 async function loadPushConfig() {
-  const response = await fetch("./data/status.json", { cache: "no-store" });
-  if (!response.ok) throw new Error("No se pudo cargar la configuración de push.");
-  const data = await response.json();
-  return data.push_public_key || "";
+  return window.RADAR_PUSH_PUBLIC_KEY || "";
 }
 function pushStatus(message, isError = false) {
   const node = document.getElementById("push-status");
