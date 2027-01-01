@@ -798,8 +798,19 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     # 5. Enviar alertas para eventos realmente nuevos (Telegram + respaldo Resend)
     notify_enabled = defaults.get("notify_on_new_event", True)
     sent_count = 0
+    push_summary = {"sent": 0, "failed": 0, "skipped": 0, "configured": False}
     if notify and notify_enabled:
         sent_count = _deliver_pending_notifications(merged_events, state)
+        # Push is independent of Telegram's notified flag and only receives this
+        # run's genuinely new events. Existing history is never replayed to new devices.
+        from src.push_notifications import deliver_push_notifications
+        push_summary = deliver_push_notifications(newly_added, state)
+        if progress and push_summary.get("configured"):
+            print(
+                f"Web Push: {push_summary['sent']} enviados, "
+                f"{push_summary['failed']} fallidos, {push_summary['skipped']} omitidos.",
+                flush=True,
+            )
         # Email is an optional paid-risk provider and is intentionally disabled in zero-cost mode.
 
     # 6. Guardar archivos actualizados y exportar datos a la PWA (web/data/)
@@ -850,6 +861,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
         "rejection_reasons": rejected_events,
         "total_events": len(merged_events),
         "alerts_sent": sent_count,
+        "push_notifications": push_summary,
         "quotas": quota.get_summary(),
         "ai_diagnostics": ai_router.get_diagnostics(),
     }
