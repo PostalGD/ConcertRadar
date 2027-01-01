@@ -159,3 +159,21 @@ def test_pwa_brand_icon_stays_in_deep_forest_green():
     assert "#0c1511" in icon
     assert "#b7e4a0" in icon
     assert "./icon.svg" in manifest
+
+
+def test_custom_select_controls_keep_native_filter_state_and_accessible_listbox():
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    css = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
+    assert "function enhanceSelectControls()" in app
+    assert 'native.dispatchEvent(new Event("change", { bubbles: true }))' in app
+    assert 'setAttribute("role", "listbox")' in app
+    assert 'setAttribute("aria-expanded", "false")' in app
+    assert 'event.key === "Escape"' in app
+    assert ".select-options" in css
+    assert ".select-option[aria-selected=\"true\"]" in css
+    assert ".native-select-source" in css
+
+
+def test_pwa_v14_cache_invalidates_custom_select_assets():
+    worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+    assert 'const CACHE_NAME = "radar-conciertos-v14"' in worker
