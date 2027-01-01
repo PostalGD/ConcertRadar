@@ -1,0 +1,39 @@
+from pathlib import Path
+import re
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_every_pwa_tab_has_matching_accessible_panel():
+    html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    tabs = re.findall(
+        r'<button[^>]*role="tab"[^>]*id="(tab-button-[^"]+)"[^>]*aria-controls="([^"]+)"',
+        html,
+    )
+    assert len(tabs) == 5
+    for button_id, panel_id in tabs:
+        assert f'id="{panel_id}"' in html
+        assert f'aria-labelledby="{button_id}"' in html
+
+
+def test_pwa_uses_local_calendar_day_for_event_date_comparisons():
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert "now.getFullYear()" in app
+    assert "now.getMonth() + 1" in app
+    assert "now.getDate()" in app
+    assert 'new Date().toISOString().slice(0, 10)' not in app
+
+
+def test_pwa_data_resources_load_independently():
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert "Promise.allSettled" in app
+    assert 'id="data-load-status"' in (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    assert "Se conserva lo que sí ha cargado." in app
+
+
+def test_service_worker_cache_was_bumped_for_current_pwa():
+    worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+    match = re.search(r'const CACHE_NAME = "([^"]+)"', worker)
+    assert match
+    assert match.group(1) == "radar-conciertos-v8"
