@@ -81,7 +81,9 @@ def test_curated_arctic_live_source_override_preserves_runtime_band_settings():
     }
     seed = {"bands": [{"id": "arctic-monkeys"}]}
 
-    assert _apply_curated_source_overrides(runtime, seed) is True
+    changed, changed_ids = _apply_curated_source_overrides(runtime, seed)
+    assert changed is True
+    assert changed_ids == {"arctic-monkeys"}
     band = runtime["bands"][0]
     assert band["sources"]["official_url"] == "https://www.arcticmonkeys.com/pages/live"
     assert band["sources"]["tour_path_hints"] == []
