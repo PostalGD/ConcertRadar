@@ -402,7 +402,10 @@ def test_ollama_readiness_diagnostics_refresh_after_successful_inference(monkeyp
     monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", False)
     router = FreeAIRouter(quota_manager=QuotaManager({}))
     monkeypatch.setattr(router, "_ollama_available", lambda: True)
-    monkeypatch.setattr(router, "_call_ollama_text", lambda prompt: EVENT_JSON)
+    def successful_ollama(prompt):
+        router._ollama_is_available = True
+        return EVENT_JSON
+    monkeypatch.setattr(router, "_call_ollama_text", successful_ollama)
 
     events, provider = router.extract_events_from_text("Band", "Confirmed tour date in Berlin")
 
