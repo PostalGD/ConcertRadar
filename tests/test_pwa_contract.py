@@ -40,7 +40,7 @@ def test_service_worker_cache_was_bumped_for_current_pwa():
     worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
     match = re.search(r'const CACHE_NAME = "([^"]+)"', worker)
     assert match
-    assert match.group(1) == "radar-conciertos-v13"
+    assert match.group(1) == "radar-conciertos-v16"
 
 def test_pwa_exposes_install_and_connectivity_controls():
     html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
@@ -176,7 +176,7 @@ def test_custom_select_controls_keep_native_filter_state_and_accessible_listbox(
 
 def test_pwa_v14_cache_invalidates_custom_select_assets():
     worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
-    assert 'const CACHE_NAME = "radar-conciertos-v14"' in worker
+    assert 'const CACHE_NAME = "radar-conciertos-v16"' in worker
 
 
 def test_web_push_service_worker_displays_and_opens_push_notifications():
