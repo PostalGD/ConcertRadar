@@ -1105,4 +1105,104 @@ function renderQuotas() {
   `;
 }
 
-loadAll();
+
+/* Accessible custom select controls. Native selects remain the source of truth
+   so existing filters, change listeners and form semantics stay unchanged. */
+function enhanceSelectControls() {
+  document.querySelectorAll("select:not([data-custom-select])").forEach((native) => {
+    if (native.dataset.customSelectReady === "true") return;
+    native.dataset.customSelectReady = "true";
+    native.dataset.customSelect = "source";
+    const wrap = document.createElement("div");
+    wrap.className = "select-control";
+    wrap.dataset.selectId = native.id || "";
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "select-trigger";
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.setAttribute("aria-label", native.getAttribute("aria-label") || native.id || "Seleccionar opción");
+    const value = document.createElement("span");
+    value.className = "select-value";
+    const chevron = document.createElement("span");
+    chevron.className = "select-chevron";
+    chevron.setAttribute("aria-hidden", "true");
+    chevron.textContent = "⌄";
+    trigger.append(value, chevron);
+    const panel = document.createElement("div");
+    panel.className = "select-options hidden";
+    panel.id = (native.id || "radar-select") + "-options";
+    panel.setAttribute("role", "listbox");
+    trigger.setAttribute("aria-controls", panel.id);
+    native.classList.add("native-select-source");
+    native.insertAdjacentElement("afterend", wrap);
+    wrap.append(trigger, panel);
+    const options = () => Array.from(native.options).filter((option) => !option.disabled);
+    function sync() {
+      const selected = native.options[native.selectedIndex];
+      value.textContent = selected ? selected.textContent.trim() : "Seleccionar";
+      panel.replaceChildren();
+      options().forEach((option, index) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "select-option";
+        item.setAttribute("role", "option");
+        item.setAttribute("aria-selected", String(option.value === native.value));
+        item.textContent = option.textContent.trim();
+        item.addEventListener("click", () => {
+          native.value = option.value;
+          native.dispatchEvent(new Event("change", { bubbles: true }));
+          sync();
+          close();
+          trigger.focus();
+        });
+        panel.append(item);
+      });
+    }
+    function close() {
+      panel.classList.add("hidden");
+      trigger.setAttribute("aria-expanded", "false");
+      wrap.classList.remove("is-open");
+    }
+    function open() {
+      document.querySelectorAll(".select-control.is-open").forEach((other) => {
+        other.querySelector(".select-trigger")?.click();
+      });
+      sync();
+      panel.classList.remove("hidden");
+      trigger.setAttribute("aria-expanded", "true");
+      wrap.classList.add("is-open");
+      const active = panel.querySelector('[aria-selected="true"]');
+      active?.scrollIntoView({ block: "nearest" });
+    }
+    trigger.addEventListener("click", () => {
+      if (trigger.getAttribute("aria-expanded") === "true") close();
+      else open();
+    });
+    trigger.addEventListener("keydown", (event) => {
+      if (["ArrowDown", "Enter", " "].includes(event.key)) {
+        event.preventDefault();
+        open();
+        panel.querySelector('[aria-selected="true"]')?.focus();
+      }
+    });
+    panel.addEventListener("keydown", (event) => {
+      const items = Array.from(panel.querySelectorAll(".select-option"));
+      const current = items.indexOf(document.activeElement);
+      if (event.key === "Escape") { close(); trigger.focus(); }
+      else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const direction = event.key === "ArrowDown" ? 1 : -1;
+        items[(current + direction + items.length) % items.length]?.focus();
+      } else if (event.key === "Home") { event.preventDefault(); items[0]?.focus(); }
+      else if (event.key === "End") { event.preventDefault(); items[items.length - 1]?.focus(); }
+    });
+    native.addEventListener("change", sync);
+    document.addEventListener("click", (event) => {
+      if (!wrap.contains(event.target)) close();
+    });
+    sync();
+  });
+}
+
+loadAll().then(() => enhanceSelectControls());
