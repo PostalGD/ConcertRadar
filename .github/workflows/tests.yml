@@ -6,6 +6,7 @@ on:
     branches:
       - hardening/persistence-tests
       - "fix/**"
+      - main
 
 permissions:
   contents: read
@@ -20,13 +21,13 @@ jobs:
         run: git config --global init.defaultObjectFormat sha256
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           # Resolve the source branch ref instead of the transient event SHA.
           ref: ${{ github.head_ref || github.ref_name }}
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: "pip"
@@ -38,7 +39,7 @@ jobs:
         run: python -m pytest -q
 
       - name: Set up Node.js for PWA syntax checks
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "22"
 
