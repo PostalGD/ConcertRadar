@@ -110,6 +110,7 @@ def _apply_curated_source_overrides(runtime_cfg: dict, seed_cfg: dict) -> bool:
         for band in (seed_cfg.get("bands") or [])
         if isinstance(band, dict) and band.get("id")
     }
+    source_changed_ids = set()
     for band_id, source_values in overrides.items():
         band = runtime_bands.get(band_id)
         if band is None or band_id not in seed_ids:
@@ -118,8 +119,9 @@ def _apply_curated_source_overrides(runtime_cfg: dict, seed_cfg: dict) -> bool:
         for key, value in source_values.items():
             if sources.get(key) != value:
                 sources[key] = value
+                source_changed_ids.add(band_id)
                 changed = True
-    return changed
+    return changed, source_changed_ids
 
 
 def save_json(path: Path, data: dict) -> None:
@@ -441,6 +443,13 @@ def _checkpoint_runtime_snapshot(
 def run_radar(force: bool = False, notify: bool = True, progress: bool = False) -> dict:
     """Ejecuta una pasada completa; force ignora cadencias y notify controla alertas."""
     load_dotenv(BASE_DIR / ".env")
+    # Gemini's explicit project .env setting must be authoritative for this local
+    # application. A stale shell-level false must not silently disable the key.
+    from dotenv import dotenv_values
+    local_env = dotenv_values(BASE_DIR / ".env")
+    for setting in ("GEMINI_FREE_TIER_ENABLED", "GEMINI_API_KEY", "GEMINI_MODEL"):
+        if setting in local_env and local_env[setting] is not None:
+            os.environ[setting] = str(local_env[setting])
 
     # Recover an interrupted multi-file publication before loading any snapshot.
     RUNTIME_DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -455,8 +464,13 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     seed_cfg = load_json(BANDS_SEED_PATH, {"defaults": {}, "bands": [], "venues": []})
     # Merge only new venue IDs; preserve all personal runtime configuration.
     bands_modified = _merge_seed_venues(bands_cfg, seed_cfg)
-    bands_modified = _apply_curated_source_overrides(bands_cfg, seed_cfg) or bands_modified
+    source_overrides_changed, changed_source_band_ids = _apply_curated_source_overrides(bands_cfg, seed_cfg)
+    bands_modified = source_overrides_changed or bands_modified
     state = load_json(STATE_PATH, {})
+    # A changed official URL invalidates only that source's old cadence marker.
+    # This forces the new page to be fetched once without disturbing other sources.
+    for changed_band_id in changed_source_band_ids:
+        (state.setdefault("last_checked", {}).setdefault(changed_band_id, {})).pop("official_site", None)
     events_data = load_json(EVENTS_PATH, {"schema_version": "1.0", "updated_at": None, "events": []})
 
     defaults = bands_cfg.get("defaults") or {}
