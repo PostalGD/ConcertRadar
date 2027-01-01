@@ -493,6 +493,9 @@ def _checkpoint_runtime_snapshot(
     events_data["events"] = merged_events
     events_data["updated_at"] = utc_now_iso()
     _save_runtime_snapshot(bands_cfg, bands_modified, state, events_data, quota)
+    if os.getenv("RADAR_RUNTIME_CHECKPOINTS_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}:
+        from src.remote_checkpoint import publish_completed_checkpoint
+        publish_completed_checkpoint("banda/global")
     collected_events.clear()
     return len(newly_added), rejected
 
@@ -808,6 +811,9 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     if progress:
         print("[5/5] Publicando snapshot recuperable (datos + PWA)...", flush=True)
     _save_runtime_snapshot(bands_cfg, bands_modified, state, events_data, quota)
+    if os.getenv("RADAR_RUNTIME_CHECKPOINTS_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}:
+        from src.remote_checkpoint import publish_completed_checkpoint
+        publish_completed_checkpoint("final", force=True)
 
     if progress:
         elapsed = time.perf_counter() - run_started
