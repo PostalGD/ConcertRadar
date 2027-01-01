@@ -654,3 +654,15 @@ body {
 }
 
 .data-load-warning { margin:.6rem 0; padding:.7rem .85rem; border:1px solid rgba(251,191,36,.38); border-radius:12px; background:rgba(251,191,36,.1); color:#fde68a; font-size:.82rem; }
+
+.topbar-actions { display:flex; align-items:center; justify-content:flex-end; gap:.45rem; flex-wrap:wrap; }
+.connection-status { color:var(--emerald); font-size:.68rem; font-weight:750; white-space:nowrap; }
+.connection-status.is-offline { color:var(--warn); }
+.install-app { white-space:nowrap; padding:.38rem .55rem; }
+@media(max-width:520px) {
+  .topbar { align-items:flex-start; }
+  .topbar-actions { gap:.3rem; }
+  .connection-status { font-size:.62rem; }
+  .install-app { font-size:.68rem; padding:.3rem .4rem; }
+  .topbar-actions .badge { font-size:.62rem; }
+}
