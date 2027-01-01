@@ -144,8 +144,8 @@ def acquire_lock(owner: str, run_id: str) -> str:
     try:
         result = _request("PUT", _url(repository, lock_path), token, json=payload)
     except RuntimeStoreError as exc:
-        if "409" in str(exc) or "Conflicto concurrente" in str(exc):
-            raise RuntimeStoreError("Ya existe un lock de Radar; otra ejecución puede estar activa. No se ha iniciado el crawler.") from exc
+        if "409" in str(exc) or "422" in str(exc) or "Conflicto concurrente" in str(exc):
+            raise RuntimeStoreError("Ya existe un lock de Radar o GitHub detectó un conflicto; otra ejecución puede estar activa. No se ha iniciado el crawler.") from exc
         raise
     if not result or not result.get("content", {}).get("sha"):
         raise RuntimeStoreError("GitHub no confirmó la adquisición del lock.")
