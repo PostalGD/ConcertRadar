@@ -11,6 +11,8 @@ def _runtime(tmp_path, monkeypatch):
     runtime = tmp_path / "data" / "runtime"
     runtime.mkdir(parents=True)
     monkeypatch.setattr(snapshot, "RUNTIME", runtime)
+    monkeypatch.setattr(snapshot, "PUBLICATION_LOCK", runtime / ".publication.lock")
+    monkeypatch.setattr(snapshot, "PUBLICATION_JOURNAL", runtime / ".publication-journal.json")
     payloads = {
         "bands.json": {"bands": [{"id": "artist-a"}], "venues": []},
         "state.json": {"last_checked": {"artist-a": {"official_site": "2027-01-01T00:00:00Z"}}},
@@ -84,3 +86,63 @@ def test_snapshot_export_fails_closed_when_runtime_file_is_missing(tmp_path, mon
     (runtime / "state.json").unlink()
     with pytest.raises(FileNotFoundError, match="state.json"):
         snapshot.export_snapshot(tmp_path / "backup.zip")
+
+
+def test_snapshot_export_recovers_pending_publication_before_reading(tmp_path, monkeypatch):
+    runtime = _runtime(tmp_path, monkeypatch)
+    staged = runtime / ".events.json.pending.stage"
+    staged.write_text(json.dumps({"events": [{"event_key": "new-generation"}]}), encoding="utf-8")
+    target = runtime / "events.json"
+    journal = runtime / ".publication-journal.json"
+    journal.write_text(json.dumps({
+        "version": 1,
+        "entries": [{"target": str(target.resolve()), "staged": str(staged.resolve())}],
+    }), encoding="utf-8")
+
+    archive = tmp_path / "recovered.zip"
+    snapshot.export_snapshot(archive)
+    _, payloads = snapshot.inspect_snapshot(archive)
+
+    assert json.loads(payloads["events.json"])["events"][0]["event_key"] == "new-generation"
+    assert not journal.exists()
+    assert not staged.exists()
+
+
+def test_snapshot_export_waits_for_publication_lock(tmp_path, monkeypatch):
+    import threading
+    import time
+    from src.persistence import publication_lock
+
+    runtime = _runtime(tmp_path, monkeypatch)
+    lock_path = runtime / ".publication.lock"
+    entered = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+    errors = []
+
+    def hold_lock():
+        with publication_lock(lock_path):
+            entered.set()
+            release.wait(timeout=3)
+
+    def export():
+        try:
+            snapshot.export_snapshot(tmp_path / "concurrent.zip")
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            finished.set()
+
+    holder = threading.Thread(target=hold_lock)
+    holder.start()
+    assert entered.wait(timeout=2)
+    exporter = threading.Thread(target=export)
+    exporter.start()
+    time.sleep(0.1)
+    assert not finished.is_set()
+    release.set()
+    holder.join(timeout=2)
+    exporter.join(timeout=2)
+
+    assert finished.is_set()
+    assert not errors
