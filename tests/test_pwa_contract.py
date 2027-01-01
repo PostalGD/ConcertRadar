@@ -211,3 +211,13 @@ def test_push_worker_requires_auth_for_subscription_listing_and_restricts_origin
     assert 'ALLOWED_ORIGINS' in worker
     assert 'ON CONFLICT(endpoint_hash) DO UPDATE' in worker
     assert 'DELETE FROM subscriptions WHERE endpoint_hash = ?' in worker
+
+
+def test_select_filters_use_change_events_for_mobile_compatibility():
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert 'document.getElementById("search-input").addEventListener("input", renderEvents)' in app
+    for control in ("region-filter", "status-filter", "sort-filter"):
+        assert f'document.getElementById("{control}").addEventListener("change", renderEvents)' in app
+    assert 'document.getElementById("history-search-input").addEventListener("input", renderHistory)' in app
+    for control in ("history-band-filter", "history-country-filter"):
+        assert f'document.getElementById("{control}").addEventListener("change", renderHistory)' in app
