@@ -15,7 +15,14 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.persistence import publication_lock, recover_file_batch
+
 RUNTIME = ROOT / "data" / "runtime"
+PUBLICATION_JOURNAL = RUNTIME / ".publication-journal.json"
+PUBLICATION_LOCK = RUNTIME / ".publication.lock"
 FILES = ("bands.json", "state.json", "events.json")
 MANIFEST = "manifest.json"
 MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
@@ -47,7 +54,12 @@ def _read_runtime() -> dict[str, bytes]:
 
 
 def export_snapshot(destination: Path) -> dict:
-    payloads = _read_runtime()
+    # Never package a mixed generation while the crawler writes runtime JSON.
+    # Finish an interrupted roll-forward journal, then read all source files
+    # under the same cross-process lock used by runtime writers.
+    with publication_lock(PUBLICATION_LOCK):
+        recover_file_batch(PUBLICATION_JOURNAL)
+        payloads = _read_runtime()
     manifest = {
         "format": "radar-runtime-snapshot",
         "schema_version": 1,
