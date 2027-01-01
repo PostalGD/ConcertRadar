@@ -884,7 +884,7 @@ class FreeAIRouter:
 
     def _call_groq_text(self, user_prompt: str) -> str | None:
         api_key = os.getenv("GROQ_API_KEY")
-        if not GROQ_FREE_TIER_ENABLED:
+        if not _groq_free_tier_enabled():
             self._diagnostics["last_groq_error"] = "Groq Free is disabled by configuration"
             return None
         if not api_key:
