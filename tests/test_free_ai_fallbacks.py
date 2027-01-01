@@ -171,10 +171,13 @@ def test_gemini_schema_converts_nullable_types_to_supported_schema():
 
 
 
-def test_cloudflare_defaults_enabled_only_when_credentials_exist(monkeypatch):
-    monkeypatch.delenv("CLOUDFLARE_FREE_TIER_ENABLED", raising=False)
+def test_cloudflare_requires_explicit_opt_in_even_when_credentials_exist(monkeypatch):
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account")
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
+    monkeypatch.delenv("CLOUDFLARE_FREE_TIER_ENABLED", raising=False)
+    assert ai_router_module._cloudflare_free_tier_enabled() is False
+
+    monkeypatch.setenv("CLOUDFLARE_FREE_TIER_ENABLED", "true")
     assert ai_router_module._cloudflare_free_tier_enabled() is True
 
     monkeypatch.setenv("CLOUDFLARE_FREE_TIER_ENABLED", "false")
@@ -195,8 +198,8 @@ def test_cloudflare_explicit_false_overrides_present_credentials(monkeypatch):
     assert ai_router_module._cloudflare_free_tier_enabled() is False
 
 
-def test_cloudflare_credentials_enable_fallback_when_flag_is_unset(monkeypatch):
+def test_cloudflare_credentials_do_not_override_explicit_opt_in_requirement(monkeypatch):
     monkeypatch.delenv("CLOUDFLARE_FREE_TIER_ENABLED", raising=False)
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account")
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
-    assert ai_router_module._cloudflare_free_tier_enabled() is True
+    assert ai_router_module._cloudflare_free_tier_enabled() is False
