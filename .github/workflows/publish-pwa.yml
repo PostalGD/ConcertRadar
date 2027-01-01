@@ -2,6 +2,10 @@ name: Publicar PWA desde snapshot privado
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Radar de Conciertos (Cada 8h + PWA Android)"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -14,6 +18,7 @@ concurrency:
 
 jobs:
   publish:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     env:
       GIT_DEFAULT_HASH: sha256
