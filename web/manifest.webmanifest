@@ -4,8 +4,8 @@
   "description": "Radar personal gratuito (0 EUR/mes) de giras y conciertos",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0b1120",
-  "theme_color": "#0b1120",
+  "background_color": "#0c1511",
+  "theme_color": "#0c1511",
   "orientation": "portrait",
   "icons": [
     {
