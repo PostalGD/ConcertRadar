@@ -1,7 +1,10 @@
 name: Radar de Conciertos (Cada 8h + PWA Android)
 
 on:
-  workflow_dispatch: # Ejecución manual únicamente; no activar rastreos automáticos hasta validar persistencia remota.
+  workflow_dispatch:
+  schedule:
+    # Launch every 8h; per-band source cadences remain high=8h, normal=24h, low=48h.
+    - cron: '17 */8 * * *'
 
 permissions:
   contents: write
@@ -13,6 +16,7 @@ concurrency:
 jobs:
   radar:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     env:
       # This repository uses Git's SHA-256 object format; checkout initializes its local repo from this.
       GIT_DEFAULT_HASH: sha256
@@ -51,6 +55,7 @@ jobs:
           GEMINI_FREE_TIER_ENABLED: ${{ vars.GEMINI_FREE_TIER_ENABLED }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_FREE_TIER_ENABLED: "true"
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_FREE_TIER_ENABLED: ${{ vars.CLOUDFLARE_FREE_TIER_ENABLED }}
