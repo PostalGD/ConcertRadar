@@ -92,7 +92,7 @@ def test_favorites_import_rolls_back_if_local_storage_write_fails():
     assert 'El navegador no permite guardar cambios.' in app
 
 
-def test_remote_radar_workflow_stays_manual_until_private_persistence_exists():
+def test_remote_radar_workflow_has_safe_scheduled_cadence():
     workflow = (ROOT / ".github" / "workflows" / "radar.yml").read_text(encoding="utf-8")
     assert "workflow_dispatch:" in workflow
     assert "schedule:" in workflow
