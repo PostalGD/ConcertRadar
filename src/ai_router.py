@@ -564,13 +564,19 @@ class FreeAIRouter:
                                         + len(followup_events)
                                     )
                                     return followup_events, name
-                        # A small local model's empty result is not conclusive.
-                        # Give one configured cloud model a second opinion, but do
-                        # not cascade through every provider after a valid empty result.
-                        if name == "ollama-qwen3-4b" and any(
-                            provider_name in {"gemini-flash-lite", "cloudflare-glm-4.7-flash"}
-                            for provider_name, _provider_fn in providers[1:]
-                        ):
+                        # An empty extraction is not evidence that no concert exists:
+                        # providers can miss dates even when they return valid JSON.
+                        # Continue only to providers already selected by explicit opt-in,
+                        # credentials, quota and cooldown checks. This keeps the fallback
+                        # bounded and avoids probing disabled/exhausted services.
+                        current_index = next(
+                            (index for index, (provider_name, _provider_fn) in enumerate(providers)
+                             if provider_name == name),
+                            len(providers) - 1,
+                        )
+                        if current_index + 1 < len(providers):
+                            self._diagnostics.setdefault("empty_result_fallbacks", 0)
+                            self._diagnostics["empty_result_fallbacks"] += 1
                             continue
                         return [], name
                     # A malformed response is a provider failure, not a valid
