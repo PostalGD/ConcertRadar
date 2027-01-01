@@ -95,7 +95,10 @@ def test_favorites_import_rolls_back_if_local_storage_write_fails():
 def test_remote_radar_workflow_stays_manual_until_private_persistence_exists():
     workflow = (ROOT / ".github" / "workflows" / "radar.yml").read_text(encoding="utf-8")
     assert "workflow_dispatch:" in workflow
-    assert "schedule:" not in workflow
+    assert "schedule:" in workflow
+    assert "17 */8 * * *" in workflow
+    assert "timeout-minutes: 90" in workflow
+    assert 'GROQ_FREE_TIER_ENABLED: "true"' in workflow
     assert "contents: write" in workflow
 
 
@@ -111,7 +114,9 @@ def test_runtime_snapshot_tool_never_reads_environment_secrets():
 def test_remote_workflow_uses_locked_private_runtime_runner():
     workflow = (ROOT / ".github" / "workflows" / "radar.yml").read_text(encoding="utf-8")
     assert "workflow_dispatch:" in workflow
-    assert "schedule:" not in workflow
+    assert "schedule:" in workflow
+    assert "17 */8 * * *" in workflow
+    assert 'GROQ_FREE_TIER_ENABLED: "true"' in workflow
     assert "RADAR_RUNTIME_REPOSITORY: ${{ secrets.RADAR_RUNTIME_REPOSITORY }}" in workflow
     assert "RADAR_RUNTIME_TOKEN: ${{ secrets.RADAR_RUNTIME_TOKEN }}" in workflow
     assert "run: python scripts/runtime_remote_run.py" in workflow
