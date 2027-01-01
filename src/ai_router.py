@@ -47,7 +47,7 @@ CLOUDFLARE_FREE_TIER_ENABLED = os.getenv(
 CLOUDFLARE_MODEL = "@cf/zai-org/glm-4.7-flash"
 CLOUDFLARE_MIN_REQUEST_INTERVAL_SECONDS = 0.5
 CLOUDFLARE_MAX_INPUT_CHARS = 6000
-CLOUDFLARE_MAX_COMPLETION_TOKENS = 500
+CLOUDFLARE_MAX_COMPLETION_TOKENS = 1200
 
 OLLAMA_ENABLED = os.getenv("OLLAMA_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
 
@@ -997,6 +997,10 @@ class FreeAIRouter:
                     ],
                     "temperature": 0.1,
                     "max_completion_tokens": CLOUDFLARE_MAX_COMPLETION_TOKENS,
+                    # GLM-4.7-Flash defaults to reasoning mode. Disable it for
+                    # deterministic extraction so hidden reasoning cannot consume
+                    # the entire bounded completion budget before JSON is emitted.
+                    "chat_template_kwargs": {"enable_thinking": False},
                     "stream": False,
                 },
                 timeout=self.timeout,
