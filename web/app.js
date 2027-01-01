@@ -448,7 +448,7 @@ function renderStats() {
   const upcoming = getUpcomingEvents();
   const esCount = upcoming.filter((e) => (e.country_code || "").toUpperCase() === "ES").length;
   const activeBands = (bandsConfig.bands || []).filter((b) => b.active !== false).length;
-  const europeCount = upcoming.filter((e) => EUROPE_CODES.has((e.country_code || "").toUpperCase())).length;
+  const europeCount = upcoming.filter((e) => { const cc = (e.country_code || "").toUpperCase(); return cc !== "ES" && EUROPE_CODES.has(cc); }).length;
 
   document.getElementById("stat-upcoming").textContent = upcoming.length;
   document.getElementById("stat-es").textContent = esCount;
