@@ -495,6 +495,9 @@ class FreeAIRouter:
             },
             "ollama": {
                 "enabled": _ollama_enabled(),
+                # This is the last observed probe state; update it again after
+                # each provider call because _call_ollama_text performs its own
+                # cached availability check before inference.
                 "available": self._ollama_is_available,
                 "cooldown_active": time.monotonic() < self._ollama_cooldown_until,
                 "selected": any(name == "ollama-qwen3-4b" for name, _ in providers),
@@ -507,6 +510,16 @@ class FreeAIRouter:
                     self._diagnostics["provider_calls"].get(name, 0) + 1
                 )
                 response_text = fn(user_prompt)
+                if name == "ollama-qwen3-4b":
+                    # _call_ollama_text probes availability internally. Reflect
+                    # that post-call state in the diagnostic snapshot rather
+                    # than the pre-call value from router construction.
+                    self._diagnostics["provider_readiness"]["ollama"]["available"] = (
+                        self._ollama_is_available
+                    )
+                    self._diagnostics["provider_readiness"]["ollama"]["cooldown_active"] = (
+                        time.monotonic() < self._ollama_cooldown_until
+                    )
                 if response_text is not None:
                     events, valid_response = _parse_json_array(response_text)
                     if valid_response:
