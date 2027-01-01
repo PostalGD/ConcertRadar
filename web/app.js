@@ -16,6 +16,26 @@ let statusInfo = { last_run_at: null, quotas: { daily: {}, monthly: {} }, tour_h
 let selectedGenre = "ALL";
 let selectedCountry = "ALL";
 let quickEventFilter = "all";
+
+// Favorites are device-local: no backend writes and no risk to crawler snapshots.
+const FAVORITES_KEY = "radar-conciertos-favorites-v1";
+let favorites = loadFavorites();
+function loadFavorites() {
+  try { const value = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "{\\\"bands\\\":[],\\\"events\\\":[]}"); return { bands: new Set(value.bands || []), events: new Set(value.events || []) }; }
+  catch (_) { return { bands: new Set(), events: new Set() }; }
+}
+function saveFavorites() {
+  try { localStorage.setItem(FAVORITES_KEY, JSON.stringify({ bands: [...favorites.bands], events: [...favorites.events] })); }
+  catch (_) { /* Private browsing/storage restrictions must not break browsing. */ }
+}
+function toggleFavorite(type, key) {
+  const set = favorites[type];
+  if (set.has(key)) set.delete(key); else set.add(key);
+  saveFavorites();
+  renderStats(); renderEvents(); renderBands();
+  const favTab = document.getElementById("tab-favorites");
+  if (favTab && !favTab.classList.contains("hidden")) renderFavorites();
+}
 let commandCopyTimer = null;
 
 if ("serviceWorker" in navigator) {
@@ -222,7 +242,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     const target = btn.dataset.tab;
-    ["events", "bands", "history", "quotas"].forEach((t) => {
+    ["events", "bands", "favorites", "history", "quotas"].forEach((t) => {
       document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== target);
     });
   });
@@ -234,6 +254,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 });
 
 document.getElementById("band-search-input").addEventListener("input", renderBands);
+document.getElementById("favorites-only")?.addEventListener("change", renderEvents);
 document.getElementById("clear-band-filters").addEventListener("click", () => {
   selectedGenre = "ALL";
   selectedCountry = "ALL";
@@ -416,6 +437,7 @@ async function loadAll() {
   populateHistoryFilters();
   renderEvents();
   renderBands();
+  renderFavorites();
   renderHistory();
   renderQuotas();
 }
@@ -424,12 +446,12 @@ function renderStats() {
   const upcoming = getUpcomingEvents();
   const esCount = upcoming.filter((e) => (e.country_code || "").toUpperCase() === "ES").length;
   const activeBands = (bandsConfig.bands || []).filter((b) => b.active !== false).length;
-  const pastCount = getUnifiedPastHistory().length;
+  const europeCount = upcoming.filter((e) => EUROPE_CODES.has((e.country_code || "").toUpperCase())).length;
 
   document.getElementById("stat-upcoming").textContent = upcoming.length;
   document.getElementById("stat-es").textContent = esCount;
   document.getElementById("stat-bands").textContent = activeBands;
-  document.getElementById("stat-history").textContent = pastCount;
+  document.getElementById("stat-europe").textContent = europeCount;
 }
 
 function renderEvents() {
@@ -438,8 +460,10 @@ function renderEvents() {
   const status = document.getElementById("status-filter").value;
   const sortMode = (document.getElementById("sort-filter") && document.getElementById("sort-filter").value) || "date";
   const today = new Date(todayIso() + "T00:00:00");
+  const favoriteOnly = document.getElementById("favorites-only")?.checked || false;
 
   const filtered = getUpcomingEvents().filter((ev) => {
+    if (favoriteOnly && !favorites.events.has(ev.event_key)) return false;
     if (status !== "ALL" && ev.status !== status) return false;
     const cc = (ev.country_code || "").toUpperCase();
     if (region === "ES" && cc !== "ES") return false;
@@ -491,6 +515,7 @@ function renderEvents() {
       ? `<a class="btn-link btn-secondary" href="${escapeHtml(calUrl)}" target="_blank" rel="noopener">📅 Calendario</a>`
       : "";
     const shareBtn = `<button type="button" class="btn-link btn-secondary btn-share" data-share-key="${escapeHtml(ev.event_key)}">📤 Compartir</button>`;
+    const favoriteBtn = `<button type="button" class="btn-link btn-secondary favorite-toggle ${favorites.events.has(ev.event_key) ? "is-favorite" : ""}" data-favorite-event="${escapeHtml(ev.event_key)}" aria-pressed="${favorites.events.has(ev.event_key)}">${favorites.events.has(ev.event_key) ? "★ Guardado" : "☆ Favorito"}</button>`;
     const srcBtn = ev.source_url
       ? `<a class="btn-link btn-secondary" href="${escapeHtml(ev.source_url)}" target="_blank" rel="noopener">Fuente (${escapeHtml(ev.source_type || "web")})</a>`
       : "";
@@ -516,12 +541,13 @@ function renderEvents() {
           ${ev.time_local ? `<p class="meta">🕒 Hora local: <strong>${escapeHtml(ev.time_local)}</strong></p>` : ""}
           ${ev.price_text ? `<span class="price-pill">💶 ${escapeHtml(ev.price_text)}</span>` : ""}
           ${ev.raw_evidence ? `<div class="evidence">${escapeHtml(ev.raw_evidence)}</div>` : ""}
-          <div class="card-actions">${ticketBtn}${mapBtn}${calBtn}${shareBtn}${srcBtn}</div>
+          <div class="card-actions">${ticketBtn}${mapBtn}${calBtn}${shareBtn}${favoriteBtn}${srcBtn}</div>
         </div>
       </article>
     `;
   }).join("");
 
+  container.querySelectorAll("[data-favorite-event]").forEach((btn) => btn.addEventListener("click", () => toggleFavorite("events", btn.dataset.favoriteEvent)));
   container.querySelectorAll("[data-share-key]").forEach((btn) => {
     btn.addEventListener("click", () => shareEvent(btn.dataset.shareKey));
   });
@@ -605,6 +631,7 @@ function renderBands() {
 
   const bandCards = filtered.map((b) => {
     const active = b.active !== false;
+    const isFavorite = favorites.bands.has(b.id);
     const countries = getBandPreferredCountries(b);
     const genres = b.genres || [];
     const upcomingCount = getUpcomingEvents(b.id).length;
@@ -629,7 +656,7 @@ function renderBands() {
             <h2 class="band-name">${escapeHtml(b.name)}</h2>
             <small class="muted">${b.origin ? `${escapeHtml(b.origin)} · ` : ""}Prioridad: <strong>${escapeHtml(b.priority || "normal")}</strong></small>
           </div>
-          <span class="badge ${active ? "badge-announced" : "badge-postponed"}">${active ? "Activa" : "Pausada"}</span>
+          <div class="band-card-badges"><span class="badge ${active ? "badge-announced" : "badge-postponed"}">${active ? "Activa" : "Pausada"}</span><button type="button" class="favorite-toggle ${isFavorite ? "is-favorite" : ""}" data-favorite-band="${escapeHtml(b.id)}" aria-pressed="${isFavorite}">${isFavorite ? "★" : "☆"}</button></div>
         </div>
 
         <div class="band-tags-row">${genreTagsHtml}${countryTagsHtml}</div>
@@ -658,6 +685,7 @@ function renderBands() {
 
   container.innerHTML = (bandCards || `<div class="empty">Ninguna banda coincide con tu búsqueda o tags seleccionados.</div>`) + promCard;
 
+  container.querySelectorAll("[data-favorite-band]").forEach((btn) => btn.addEventListener("click", () => toggleFavorite("bands", btn.dataset.favoriteBand)));
   container.querySelectorAll("[data-open-band]").forEach((btn) => {
     btn.addEventListener("click", () => openBandModal(btn.dataset.openBand));
   });
@@ -689,6 +717,16 @@ function populateHistoryFilters() {
   const countries = Array.from(new Set(items.map((i) => i.country_code).filter(Boolean))).sort();
   countrySel.innerHTML = `<option value="ALL">Todos los países</option>` +
     countries.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+}
+
+function renderFavorites() {
+  const container = document.getElementById("favorites-list");
+  if (!container) return;
+  const bands = (bandsConfig.bands || []).filter((b) => favorites.bands.has(b.id));
+  const events = getUpcomingEvents().filter((e) => favorites.events.has(e.event_key));
+  container.innerHTML = `<section class="favorites-section"><h2>Artistas favoritos (${bands.length})</h2>${bands.length ? bands.map((b) => `<button class="favorite-row" data-favorite-open="${escapeHtml(b.id)}"><strong>${escapeHtml(b.name)}</strong><span>Ver ficha →</span></button>`).join("") : `<p class="muted">Marca artistas con ☆ en la sección Bandas.</p>`}</section><section class="favorites-section"><h2>Conciertos guardados (${events.length})</h2>${events.length ? events.map((e) => `<article class="card"><strong>${escapeHtml(e.band_name)}</strong><p class="meta">${escapeHtml(e.date_local)} · ${escapeHtml(e.venue || e.city)} · ${escapeHtml(e.city)}</p><button class="favorite-toggle is-favorite" data-favorite-event="${escapeHtml(e.event_key)}">★ Quitar</button></article>`).join("") : `<p class="muted">Guarda conciertos con ☆ en la agenda.</p>`}</section>`;
+  container.querySelectorAll("[data-favorite-open]").forEach((b) => b.addEventListener("click", () => openBandModal(b.dataset.favoriteOpen)));
+  container.querySelectorAll("[data-favorite-event]").forEach((b) => b.addEventListener("click", () => toggleFavorite("events", b.dataset.favoriteEvent)));
 }
 
 function renderHistory() {
