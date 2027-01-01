@@ -7,9 +7,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-from scripts import runtime_snapshot, runtime_store
-
+# Direct execution sets sys.path[0] to scripts/, not the repository root.
+# Add the project root before importing sibling modules from the scripts package.
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts import runtime_snapshot, runtime_store
 
 
 def main() -> int:
