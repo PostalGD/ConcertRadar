@@ -5,7 +5,7 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "radar-push"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "9cd7a1b2-2b88-421a-9107-d8b49dd89882"
 
 [vars]
 ALLOWED_ORIGINS = "https://postalgd.github.io"
