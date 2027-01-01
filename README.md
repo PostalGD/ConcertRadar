@@ -115,15 +115,15 @@ python scripts/runtime_store.py download "$HOME\Desktop\radar-runtime-remote-che
 python scripts/runtime_snapshot.py inspect "$HOME\Desktop\radar-runtime-remote-check.zip"
 ```
 
-La primera ejecución remota manual solo debe hacerse después de que esa verificación confirme los 325 eventos y 51 bandas. El workflow permanece manual; no hay cron activo.
+El bootstrap inicial se verificó con 325 eventos y 51 bandas. Después se completó una primera ejecución remota de 46 bandas: 176 consultas a fuentes, 76 eventos nuevos y 401 eventos totales; el snapshot se publicó en el repositorio privado y el lock se liberó.
 
 ### Ejecución remota desatendida: decisión de seguridad
 
-El workflow `.github/workflows/radar.yml` sigue siendo manual. No se habilita un cron hasta que exista un almacén persistente privado y una migración inicial comprobada. Los artifacts de Actions caducan (máximo de retención finito), y las cachés son expulsables; ninguno de los dos constituye almacenamiento primario fiable. Subir `state.json` a una rama pública tampoco es aceptable. La arquitectura objetivo es: runtime persistente privado, lock de ejecución, restauración validada, checkpoint incremental, publicación pública solo de `web/data/*.json` y calendario, y alertas con secretos de Actions. La PWA nunca debe recibir el estado interno ni las credenciales.
+El workflow `.github/workflows/radar.yml` se ejecuta automáticamente cada 8 horas (UTC), además de permitir ejecución manual. El intervalo por banda sigue siendo independiente: alta 8 h, normal 24 h y baja 48 h; los conectores de descubrimiento amplio mantienen sus cadencias de 72/168 h. El crawler restaura y valida el snapshot privado, adquiere un lock distribuido, conserva checkpoints y publica el snapshot actualizado antes de liberar el lock. La PWA se redepliega después de cada ejecución correcta y también cuando cambian sus archivos de interfaz. Los artifacts de Actions y las cachés no se usan como almacenamiento primario.
 
 ## GitHub Actions
 
-El workflow permanece limitado a ejecución manual y no ejecuta ni publica el rastreador. No se debe activar una programación hasta diseñar una publicación remota que no exponga ni sobrescriba el estado local. La PWA servida desde GitHub Pages tampoco recibe automáticamente los artefactos locales de `web/data/`; el despliegue remoto está pendiente.
+GitHub Actions ejecuta el crawler cada 8 horas y publica la PWA automáticamente solo tras un ciclo correcto. El workflow de publicación puede ejecutarse también manualmente para desplegar cambios visuales. La tarea de publicación descarga el snapshot privado, valida su integridad y exporta únicamente `bands.json`, `events.json`, `status.json` y `concerts.ics`; nunca publica `state.json` ni credenciales.
 
 ## Pendientes técnicos conocidos
 
