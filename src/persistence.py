@@ -5,8 +5,60 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import threading
+import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Mapping
+
+
+_LOCK_REGISTRY_GUARD = threading.Lock()
+_LOCK_REGISTRY: dict[str, threading.RLock] = {}
+
+
+@contextmanager
+def publication_lock(lock_path: str | Path):
+    """Cross-process lock shared by runtime writers and snapshot exporters.
+
+    Uses flock on POSIX and a one-byte msvcrt region lock on Windows. The
+    in-process RLock also serializes threads, since OS file-lock semantics vary
+    between platforms for multiple handles owned by one process.
+    """
+    path = Path(lock_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    key = str(path.resolve())
+    with _LOCK_REGISTRY_GUARD:
+        local_lock = _LOCK_REGISTRY.setdefault(key, threading.RLock())
+
+    with local_lock:
+        with path.open("a+b") as handle:
+            if os.name == "nt":
+                import msvcrt
+
+                handle.seek(0, os.SEEK_END)
+                if handle.tell() == 0:
+                    handle.write(bytes([0]))
+                    handle.flush()
+                while True:
+                    try:
+                        handle.seek(0)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError:
+                        time.sleep(0.05)
+                try:
+                    yield
+                finally:
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                try:
+                    yield
+                finally:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def _write_atomic(path: Path, content: bytes) -> None:
@@ -83,7 +135,7 @@ def recover_file_batch(journal_path: str | Path) -> bool:
     return True
 
 
-def commit_file_batch(files: Mapping[str | Path, bytes], journal_path: str | Path) -> None:
+def _commit_file_batch_unlocked(files: Mapping[str | Path, bytes], journal_path: str | Path) -> None:
     """Stage every payload, persist a journal, then atomically replace each target.
 
     The batch is crash-recoverable rather than simultaneously visible: readers
@@ -139,3 +191,11 @@ def commit_file_batch(files: Mapping[str | Path, bytes], journal_path: str | Pat
                 except OSError:
                     pass
         raise
+
+
+def commit_file_batch(files: Mapping[str | Path, bytes], journal_path: str | Path) -> None:
+    """Commit a batch while excluding concurrent snapshot exporters."""
+    journal = Path(journal_path)
+    lock_path = journal.parent / ".publication.lock"
+    with publication_lock(lock_path):
+        _commit_file_batch_unlocked(files, journal)
