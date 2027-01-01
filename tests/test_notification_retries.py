@@ -182,3 +182,70 @@ def test_delivery_does_not_retry_until_backoff_expires():
     assert count == 0
     assert sent == []
     assert event.get("notified", False) is False
+
+
+
+def test_large_notification_backlog_is_sent_as_one_digest():
+    events = [
+        {
+            "event_key": f"event-{index}",
+            "band_name": f"Band {index}",
+            "date_local": "2027-06-01",
+            "venue": "Sala",
+            "city": "Madrid",
+            "country_code": "ES",
+        }
+        for index in range(40)
+    ]
+    sent = []
+
+    count = _deliver_pending_notifications(
+        events,
+        {},
+        send_message=lambda message: sent.append(message) or True,
+        sleep=lambda seconds: None,
+    )
+
+    assert count == 40
+    assert len(sent) == 1
+    assert "40 conciertos nuevos o pendientes" in sent[0]
+    assert "y 26 más" in sent[0]
+    assert "postalgd.github.io/ConcertRadar" in sent[0]
+    assert all(event["notified"] for event in events)
+
+
+def test_failed_digest_keeps_every_event_retryable():
+    events = [
+        {"event_key": f"event-{index}", "band_name": f"Band {index}"}
+        for index in range(8)
+    ]
+    state = {}
+
+    count = _deliver_pending_notifications(
+        events,
+        state,
+        send_message=lambda message: False,
+        sleep=lambda seconds: None,
+    )
+
+    assert count == 0
+    assert all(not event.get("notified", False) for event in events)
+    assert set(state["notification_retries"]) == {event["event_key"] for event in events}
+
+
+def test_small_notification_batch_remains_individual():
+    events = [
+        {"event_key": f"event-{index}", "band_name": f"Band {index}"}
+        for index in range(3)
+    ]
+    sent = []
+
+    count = _deliver_pending_notifications(
+        events,
+        {},
+        send_message=lambda message: sent.append(message) or True,
+        sleep=lambda seconds: None,
+    )
+
+    assert count == 3
+    assert len(sent) == 3
