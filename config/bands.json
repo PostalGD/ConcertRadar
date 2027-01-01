@@ -646,13 +646,8 @@
       ],
       "check_interval_hours": null,
       "sources": {
-        "official_url": "https://arcticmonkeys.com",
-        "tour_path_hints": [
-          "/tour",
-          "/shows",
-          "/events",
-          "/live"
-        ],
+        "official_url": "https://www.arcticmonkeys.com/pages/live",
+        "tour_path_hints": [],
         "youtube_handle": "@arcticmonkeys",
         "youtube_channel_id": null,
         "bluesky_handle": null,
