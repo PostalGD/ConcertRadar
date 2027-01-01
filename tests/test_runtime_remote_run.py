@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,7 +15,7 @@ def test_remote_run_refuses_to_start_without_remote_snapshot(tmp_path, monkeypat
     monkeypatch.setattr(runtime_remote_run.runtime_store, "release_lock", lambda sha, run: calls.append((sha, run)))
     monkeypatch.setattr(runtime_remote_run.subprocess, "run", lambda *a, **k: pytest.fail("crawler must not start"))
     assert runtime_remote_run.main() == 2
-    assert calls == [("lock-sha", "local")]
+    assert calls == [("lock-sha", os.getenv("GITHUB_RUN_ID", "local"))]
 
 
 def test_remote_run_restores_then_crawls_then_persists(tmp_path, monkeypatch):
