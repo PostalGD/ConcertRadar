@@ -862,6 +862,19 @@ function renderSourceHealth() {
 function renderAIDiagnostics() {
   const ai = statusInfo.ai_diagnostics || {};
   const providers = Object.entries(ai.providers || {});
+  const readiness = ai.provider_readiness || {};
+  const readinessLabels = Object.entries(readiness).map(([name, item]) => {
+    const enabled = item && item.enabled;
+    const ready = name === "ollama"
+      ? Boolean(enabled && item.available)
+      : Boolean(enabled && (item.key_present || item.credentials_present) && item.quota_available && !item.cooldown_active);
+    const reason = !enabled ? "desactivado"
+      : item.cooldown_active ? "en espera"
+      : !(item.key_present || item.credentials_present || name === "ollama") ? "credenciales ausentes"
+      : !item.quota_available ? "cuota agotada"
+      : ready ? "listo" : "no disponible";
+    return `${name}: ${reason}`;
+  });
   if (!Number(ai.attempts || 0) && !Number(ai.provider_failures || 0)) {
     return '<p class="muted">Sin actividad de extracción IA registrada en la última ejecución.</p>';
   }
@@ -874,6 +887,8 @@ function renderAIDiagnostics() {
       <div class="muted">Proveedores: ${providers.length ? providers.map(([name, count]) => `${escapeHtml(name)} (${Number(count)})`).join(", ") : "ninguno"} · Último: ${escapeHtml(ai.last_provider || "ninguno")}</div>
       <div class="muted">Último error: ${escapeHtml(ai.last_error || "ninguno")}</div>
       <div class="muted">Errores por proveedor: ${Object.entries(ai.provider_errors || {}).map(([name, count]) => `${escapeHtml(name)} (${Number(count)})`).join(", ") || "ninguno"}</div>
+      <div class="muted">Disponibilidad: ${readinessLabels.length ? readinessLabels.map(escapeHtml).join(" · ") : "sin instantánea"}</div>
+      <div class="muted">Modelo Ollama: ${escapeHtml(ai.ollama_model_used || "no registrado")} · Tokens evaluados: ${Number(ai.ollama_eval_tokens || 0)} · Segundas pasadas: ${Number(ai.followup_passes || 0)}</div>
     </div>
   `;
 }
