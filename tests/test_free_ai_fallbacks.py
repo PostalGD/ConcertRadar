@@ -185,3 +185,18 @@ def test_groq_enable_flag_is_read_at_runtime(monkeypatch):
     monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", False)
     monkeypatch.setenv("GROQ_FREE_TIER_ENABLED", "true")
     assert ai_router_module._groq_free_tier_enabled() is True
+
+
+
+def test_cloudflare_explicit_false_overrides_present_credentials(monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
+    monkeypatch.setenv("CLOUDFLARE_FREE_TIER_ENABLED", "false")
+    assert ai_router_module._cloudflare_free_tier_enabled() is False
+
+
+def test_cloudflare_credentials_enable_fallback_when_flag_is_unset(monkeypatch):
+    monkeypatch.delenv("CLOUDFLARE_FREE_TIER_ENABLED", raising=False)
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
+    assert ai_router_module._cloudflare_free_tier_enabled() is True
