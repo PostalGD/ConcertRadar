@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import src.ai_router as ai_router_module
 from src.ai_router import FreeAIRouter
+from src.quota_manager import QuotaManager
 
 
 def test_ollama_probe_detects_local_server(monkeypatch):
