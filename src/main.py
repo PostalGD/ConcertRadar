@@ -269,19 +269,58 @@ def _deliver_pending_notifications(
     send_message=send_telegram_message,
     sleep=time.sleep,
     min_interval_seconds: float = 1.05,
+    digest_threshold: int = 6,
 ) -> int:
-    """Deliver due alerts with persistent retries and Telegram per-chat pacing."""
+    """Deliver a compact digest for large backlogs, otherwise individual alerts.
+
+    The return value counts events successfully represented in Telegram, not
+    the number of Telegram API messages. This prevents a first migration or
+    long-offline backlog from flooding the user with hundreds of messages.
+    """
+    import html
+
+    pending = [
+        event for event in events
+        if (
+            not event.get("notified", False)
+            and event.get("status") != "cancelled"
+            and event.get("event_key")
+            and _notification_retry_due(state, event["event_key"])
+        )
+    ]
+    if not pending:
+        return 0
+
+    if len(pending) >= max(1, digest_threshold):
+        lines = [
+            f"🎸 <b>Radar: {len(pending)} conciertos nuevos o pendientes</b>",
+            "",
+        ]
+        for event in pending[:14]:
+            artist = html.escape(str(event.get("band_name") or "Artista"))
+            date_value = html.escape(str(event.get("date_local") or "Fecha por confirmar"))
+            venue = html.escape(str(event.get("venue") or "Sala por confirmar"))
+            city = html.escape(str(event.get("city") or ""))
+            country = html.escape(str(event.get("country_code") or ""))
+            location = " · ".join(part for part in (venue, city, country) if part)
+            lines.append(f"• <b>{date_value}</b> — {artist} · {location}")
+        omitted = len(pending) - min(len(pending), 14)
+        if omitted:
+            lines.extend(["", f"… y {omitted} más en la aplicación."])
+        lines.extend(["", "📲 <a href=\"https://postalgd.github.io/ConcertRadar/\">Abrir Radar</a>"])
+        delivered = bool(send_message("\n".join(lines)))
+        if delivered:
+            for event in pending:
+                event["notified"] = True
+                _clear_notification_retry(state, event["event_key"])
+            return len(pending)
+        for event in pending:
+            _record_notification_failure(state, event["event_key"])
+        return 0
+
     sent_count = 0
     last_attempt_at: float | None = None
-    for event in events:
-        event_key = event.get("event_key")
-        if (
-            event.get("notified", False)
-            or event.get("status") == "cancelled"
-            or not event_key
-            or not _notification_retry_due(state, event_key)
-        ):
-            continue
+    for event in pending:
         if last_attempt_at is not None:
             elapsed = time.perf_counter() - last_attempt_at
             remaining = min_interval_seconds - elapsed
@@ -290,10 +329,10 @@ def _deliver_pending_notifications(
         last_attempt_at = time.perf_counter()
         if send_message(format_event_message(event)):
             event["notified"] = True
-            _clear_notification_retry(state, event_key)
+            _clear_notification_retry(state, event["event_key"])
             sent_count += 1
         else:
-            _record_notification_failure(state, event_key)
+            _record_notification_failure(state, event["event_key"])
     return sent_count
 
 
