@@ -16,6 +16,7 @@ def test_text_extraction_requires_configured_provider(monkeypatch):
     assert FreeAIRouter(quota_manager=QuotaManager({})).text_extraction_available is False
 
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setenv("GROQ_FREE_TIER_ENABLED", "true")
     assert FreeAIRouter(quota_manager=QuotaManager({})).text_extraction_available is True
 
 
