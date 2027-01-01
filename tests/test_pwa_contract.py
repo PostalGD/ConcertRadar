@@ -177,3 +177,22 @@ def test_custom_select_controls_keep_native_filter_state_and_accessible_listbox(
 def test_pwa_v14_cache_invalidates_custom_select_assets():
     worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
     assert 'const CACHE_NAME = "radar-conciertos-v14"' in worker
+
+
+def test_web_push_service_worker_displays_and_opens_push_notifications():
+    worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+    assert 'self.addEventListener("push"' in worker
+    assert "showNotification(title, options)" in worker
+    assert 'self.addEventListener("notificationclick"' in worker
+    assert "clients.openWindow(target.href)" in worker
+
+
+def test_push_frontend_uses_public_config_and_per_device_preferences():
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    assert "window.RADAR_PUSH_PUBLIC_KEY" in app
+    assert 'id="push-enable"' in html
+    assert 'id="push-disable"' in html
+    assert 'id="push-mode"' in html
+    assert 'body: JSON.stringify({ subscription: subscription.toJSON()' in app
+    assert 'src="./push-config.js"' in html
