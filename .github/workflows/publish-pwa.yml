@@ -2,6 +2,14 @@ name: Publicar PWA desde snapshot privado
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "scripts/build_pwa_data.py"
+      - "scripts/runtime_snapshot.py"
+      - "scripts/runtime_store.py"
+      - ".github/workflows/publish-pwa.yml"
   workflow_run:
     workflows: ["Radar de Conciertos (Cada 8h + PWA Android)"]
     types: [completed]
