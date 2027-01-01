@@ -79,7 +79,7 @@ def test_remote_run_skips_upload_when_snapshot_did_not_change(monkeypatch):
     unchanged = _manifest("old-events", "old-state", "old-bands")
     exports, uploads, released = _configure(monkeypatch, export_manifest=unchanged)
     assert runtime_remote_run.main() == 0
-    assert len(exports) == 1
+    assert len(exports) == 2  # intermediate and final verification, both unchanged
     assert uploads == []
     assert released == [("lock-sha", "test-run-1")]
 
