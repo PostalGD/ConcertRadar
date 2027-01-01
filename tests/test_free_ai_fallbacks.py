@@ -168,3 +168,20 @@ def test_gemini_schema_converts_nullable_types_to_supported_schema():
     assert properties["price_min"]["type"] == "number"
     assert properties["price_min"]["nullable"] is True
     assert "additionalProperties" not in schema["items"]
+
+
+
+def test_cloudflare_defaults_enabled_only_when_credentials_exist(monkeypatch):
+    monkeypatch.delenv("CLOUDFLARE_FREE_TIER_ENABLED", raising=False)
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
+    assert ai_router_module._cloudflare_free_tier_enabled() is True
+
+    monkeypatch.setenv("CLOUDFLARE_FREE_TIER_ENABLED", "false")
+    assert ai_router_module._cloudflare_free_tier_enabled() is False
+
+
+def test_groq_enable_flag_is_read_at_runtime(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", False)
+    monkeypatch.setenv("GROQ_FREE_TIER_ENABLED", "true")
+    assert ai_router_module._groq_free_tier_enabled() is True
