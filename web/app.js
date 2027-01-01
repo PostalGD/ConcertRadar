@@ -48,8 +48,47 @@ function toggleFavorite(type, key) {
 let commandCopyTimer = null;
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js").catch(() => {});
+  navigator.serviceWorker.register("./sw.js").catch((error) => {
+    console.warn("No se pudo registrar el modo offline:", error);
+    updateConnectionStatus();
+  });
 }
+
+let deferredInstallPrompt = null;
+function updateConnectionStatus() {
+  const element = document.getElementById("connection-status");
+  if (!element) return;
+  const online = navigator.onLine;
+  element.textContent = online ? "● En línea" : "● Sin conexión";
+  element.classList.toggle("is-offline", !online);
+  element.setAttribute("aria-label", online ? "Con conexión a Internet" : "Sin conexión a Internet; se mostrarán los últimos datos guardados");
+}
+window.addEventListener("online", updateConnectionStatus);
+window.addEventListener("offline", updateConnectionStatus);
+updateConnectionStatus();
+
+const installButton = document.getElementById("install-app");
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  if (installButton) installButton.classList.remove("hidden");
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  if (installButton) installButton.classList.add("hidden");
+});
+installButton?.addEventListener("click", async () => {
+  if (!deferredInstallPrompt) return;
+  const prompt = deferredInstallPrompt;
+  deferredInstallPrompt = null;
+  installButton.classList.add("hidden");
+  await prompt.prompt();
+  const choice = await prompt.userChoice;
+  if (choice && choice.outcome === "dismissed") {
+    // The browser may offer installation again in a later visit.
+    deferredInstallPrompt = null;
+  }
+});
 
 function escapeHtml(str) {
   return String(str ?? "")
