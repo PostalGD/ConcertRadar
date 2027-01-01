@@ -405,7 +405,7 @@ def test_ollama_readiness_diagnostics_refresh_after_successful_inference(monkeyp
     monkeypatch.setattr(router, "_ollama_available", lambda: True)
     def successful_ollama(prompt):
         router._ollama_is_available = True
-        return EVENT_JSON
+        return '[{"date_local":"2027-07-18","city":"Berlin","confidence":0.95,"raw_evidence":"Confirmed tour date in Berlin"}]'
     monkeypatch.setattr(router, "_call_ollama_text", successful_ollama)
 
     events, provider = router.extract_events_from_text("Band", "Confirmed tour date in Berlin")
