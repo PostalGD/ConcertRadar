@@ -196,3 +196,18 @@ def test_push_frontend_uses_public_config_and_per_device_preferences():
     assert 'id="push-mode"' in html
     assert 'body: JSON.stringify({ subscription: subscription.toJSON()' in app
     assert 'src="./push-config.js"' in html
+
+
+def test_push_preferences_follow_favorite_changes():
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert "function syncPushFavoritePreferences()" in app
+    assert "syncPushFavoritePreferences();" in app
+    assert 'band_ids: [...favorites.bands]' in app
+
+
+def test_push_worker_requires_auth_for_subscription_listing_and_restricts_origins():
+    worker = (ROOT / "cloudflare" / "push-worker" / "src" / "index.js").read_text(encoding="utf-8")
+    assert 'if (!authorized(request, env))' in worker
+    assert 'ALLOWED_ORIGINS' in worker
+    assert 'ON CONFLICT(endpoint_hash) DO UPDATE' in worker
+    assert 'DELETE FROM subscriptions WHERE endpoint_hash = ?' in worker
