@@ -90,6 +90,22 @@ def _merge_seed_venues(runtime_cfg: dict, seed_cfg: dict) -> bool:
     return bool(added)
 
 
+def _merge_seed_promoters(runtime_cfg: dict, seed_cfg: dict) -> bool:
+    """Add newly curated promoter/agenda sources without overwriting user edits."""
+    runtime_promoters = runtime_cfg.setdefault("promoters_and_festivals", [])
+    known_ids = {
+        str(item.get("id")) for item in runtime_promoters
+        if isinstance(item, dict) and item.get("id")
+    }
+    added = [
+        dict(item) for item in (seed_cfg.get("promoters_and_festivals") or [])
+        if isinstance(item, dict) and item.get("id")
+        and str(item["id"]) not in known_ids
+    ]
+    runtime_promoters.extend(added)
+    return bool(added)
+
+
 
 def _apply_curated_source_overrides(runtime_cfg: dict, seed_cfg: dict) -> bool:
     """Apply explicitly curated official-source corrections without replacing user settings."""
@@ -476,6 +492,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     seed_cfg = load_json(BANDS_SEED_PATH, {"defaults": {}, "bands": [], "venues": []})
     # Merge only new venue IDs; preserve all personal runtime configuration.
     bands_modified = _merge_seed_venues(bands_cfg, seed_cfg)
+    bands_modified = _merge_seed_promoters(bands_cfg, seed_cfg) or bands_modified
     source_overrides_changed, changed_source_band_ids = _apply_curated_source_overrides(bands_cfg, seed_cfg)
     bands_modified = source_overrides_changed or bands_modified
     state = load_json(STATE_PATH, {})
