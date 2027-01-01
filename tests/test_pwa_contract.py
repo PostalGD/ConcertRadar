@@ -40,7 +40,7 @@ def test_service_worker_cache_was_bumped_for_current_pwa():
     worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
     match = re.search(r'const CACHE_NAME = "([^"]+)"', worker)
     assert match
-    assert match.group(1) == "radar-conciertos-v10"
+    assert match.group(1) == "radar-conciertos-v11"
 
 def test_pwa_exposes_install_and_connectivity_controls():
     html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
