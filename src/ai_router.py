@@ -452,6 +452,18 @@ class FreeAIRouter:
         gemini_quota_available = (
             self.quota_manager is not None and self.quota_manager.can_use("gemini")
         )
+        cloudflare_key_present = bool(
+            os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+            and os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+        )
+        cloudflare_enabled = _cloudflare_free_tier_enabled()
+        cloudflare_quota_available = (
+            self.quota_manager is not None and self.quota_manager.can_use("cloudflare")
+        )
+        groq_key_present = bool(os.getenv("GROQ_API_KEY", "").strip())
+        groq_quota_available = (
+            self.quota_manager is not None and self.quota_manager.can_use("groq")
+        )
         self._diagnostics["provider_readiness"] = {
             "gemini": {
                 "enabled": gemini_enabled,
@@ -459,6 +471,20 @@ class FreeAIRouter:
                 "quota_available": gemini_quota_available,
                 "cooldown_active": time.monotonic() < self._gemini_cooldown_until,
                 "selected": any(name == "gemini-flash-lite" for name, _ in providers),
+            },
+            "cloudflare": {
+                "enabled": cloudflare_enabled,
+                "credentials_present": cloudflare_key_present,
+                "quota_available": cloudflare_quota_available,
+                "cooldown_active": time.monotonic() < self._cloudflare_cooldown_until,
+                "selected": any(name == "cloudflare-glm-4.7-flash" for name, _ in providers),
+                "model": CLOUDFLARE_MODEL,
+            },
+            "groq": {
+                "enabled": GROQ_FREE_TIER_ENABLED,
+                "key_present": groq_key_present,
+                "quota_available": groq_quota_available,
+                "selected": any(name == "groq-gpt-oss" for name, _ in providers),
             },
             "ollama": {
                 "enabled": _ollama_enabled(),
