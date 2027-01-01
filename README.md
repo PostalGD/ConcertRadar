@@ -182,3 +182,10 @@ En iOS/iPadOS, Safari no expone el mismo evento de instalación: abre la web en 
 El service worker guarda la carcasa de la PWA y conserva la última respuesta correcta de `events.json`, `bands.json` y `status.json`. Si no hay conexión, la aplicación puede mostrar esos últimos datos guardados; no rastrea conciertos ni actualiza datos sin conexión. El indicador **Sin conexión** informa del estado de red del dispositivo, no garantiza que el servidor esté disponible cuando aparece **En línea**.
 
 Los favoritos se guardan en el almacenamiento local del navegador/dispositivo. No se sincronizan entre móviles ni se incorporan a los snapshots del rastreador.
+
+
+### Copias de seguridad de favoritos
+
+La pestaña **★ Favoritos** permite exportar artistas y conciertos guardados a un JSON versionado (`schema_version: 1`). La importación valida el formato, limita el archivo a 1 MB y cada lista a 5.000 identificadores, y realiza una unión aditiva: nunca elimina los favoritos que ya existían en el dispositivo. Guarda el archivo exportado fuera del almacenamiento del navegador si quieres conservarlo al cambiar de móvil o borrar los datos de la PWA.
+
+El respaldo solo contiene identificadores de favoritos; no incluye datos privados, credenciales, estado del crawler ni el histórico completo de conciertos.
