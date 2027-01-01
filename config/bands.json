@@ -36,6 +36,51 @@
       "type": "venue",
       "url": "https://www.so36.com/tickets",
       "rss_url": null
+    },
+    {
+      "id": "razzmatazz-barcelona",
+      "name": "Sala Razzmatazz",
+      "country": "ES",
+      "city": "Barcelona",
+      "type": "venue",
+      "url": "https://www.salarazzmatazz.com/ca/agenda/concerts/",
+      "rss_url": null
+    },
+    {
+      "id": "the-o2-london",
+      "name": "The O2",
+      "country": "GB",
+      "city": "London",
+      "type": "venue",
+      "url": "https://www.theo2.co.uk/events/venue/the-o2-arena/59",
+      "rss_url": null
+    },
+    {
+      "id": "ovo-arena-wembley",
+      "name": "OVO Arena Wembley",
+      "country": "GB",
+      "city": "London",
+      "type": "venue",
+      "url": "https://www.ovoarena.co.uk/",
+      "rss_url": null
+    },
+    {
+      "id": "olympia-paris",
+      "name": "L'Olympia",
+      "country": "FR",
+      "city": "Paris",
+      "type": "venue",
+      "url": "https://www.olympiahall.com/en/",
+      "rss_url": null
+    },
+    {
+      "id": "zepp-shinjuku",
+      "name": "Zepp Shinjuku (TOKYO)",
+      "country": "JP",
+      "city": "Tokyo",
+      "type": "venue",
+      "url": "https://www.zepp.co.jp/hall/shinjuku/schedule/",
+      "rss_url": null
     }
   ],
   "defaults": {
@@ -209,6 +254,46 @@
       "country": "MX",
       "type": "promoter",
       "url": "https://www.ocesa.com.mx/",
+      "rss_url": null
+    },
+    {
+      "id": "2giras",
+      "name": "2GIRAS",
+      "country": "ES",
+      "type": "promoter",
+      "url": "https://www.2giras.es/",
+      "rss_url": null
+    },
+    {
+      "id": "united-live",
+      "name": "United Live",
+      "country": "ES",
+      "type": "promoter",
+      "url": "https://www.unitedlive.es/en",
+      "rss_url": null
+    },
+    {
+      "id": "gotobeat",
+      "name": "Gotobeat",
+      "country": "GB",
+      "type": "promoter",
+      "url": "https://gotobeat.com/",
+      "rss_url": null
+    },
+    {
+      "id": "raku-events",
+      "name": "Raku Events",
+      "country": "GB",
+      "type": "promoter",
+      "url": "https://raku.events/",
+      "rss_url": null
+    },
+    {
+      "id": "noche-de-rock-agenda",
+      "name": "Noche de Rock Agenda",
+      "country": "ES",
+      "type": "agenda",
+      "url": "https://www.nochederock.com/agenda/",
       "rss_url": null
     }
   ],
