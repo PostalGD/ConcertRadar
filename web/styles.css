@@ -652,3 +652,5 @@ body {
 @media(prefers-reduced-motion:reduce) {
   *, *::before, *::after { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; }
 }
+
+.data-load-warning { margin:.6rem 0; padding:.7rem .85rem; border:1px solid rgba(251,191,36,.38); border-radius:12px; background:rgba(251,191,36,.1); color:#fde68a; font-size:.82rem; }
