@@ -57,3 +57,37 @@ self.addEventListener("fetch", (event) => {
     }
   })());
 });
+
+
+self.addEventListener("push", (event) => {
+  event.waitUntil((async () => {
+    let payload = {};
+    try { payload = event.data ? event.data.json() : {}; } catch (_) {
+      payload = { body: event.data ? event.data.text() : "" };
+    }
+    const title = String(payload.title || "Radar de Conciertos").slice(0, 120);
+    const options = {
+      body: String(payload.body || "Hay novedades en tus artistas.").slice(0, 240),
+      icon: "./icon.svg",
+      badge: "./icon.svg",
+      tag: String(payload.tag || "radar-update").slice(0, 80),
+      renotify: false,
+      data: { url: payload.url || "https://postalgd.github.io/ConcertRadar/" }
+    };
+    await self.registration.showNotification(title, options);
+  })());
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "https://postalgd.github.io/ConcertRadar/");
+  event.waitUntil((async () => {
+    const clientsList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of clientsList) {
+      if (new URL(client.url).origin === target.origin) {
+        await client.navigate(target.href);
+        return client.focus();
+      }
+    }
+    return self.clients.openWindow(target.href);
+  })());
+});
