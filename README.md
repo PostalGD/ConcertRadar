@@ -98,6 +98,25 @@ El primer comando no modifica el runtime actual; solo descarga y valida el ZIP. 
 
 Para Actions, configura los mismos valores como secrets `RADAR_RUNTIME_REPOSITORY` y `RADAR_RUNTIME_TOKEN`; nunca los escribas en YAML ni en logs. El token debe tener acceso únicamente al repositorio de runtime, no permisos administrativos.
 
+El workflow remoto usa además un lock atómico en `runtime/.radar.lock`. Si otra ejecución ya lo creó, el crawler no arranca. El lock no caduca automáticamente: si un runner muere de forma abrupta antes de liberarlo, revisa primero en Actions que no quede ninguna ejecución activa y elimina manualmente el archivo de lock del repositorio privado antes de reintentar. No automatizamos el borrado por antigüedad para evitar que una ejecución lenta pierda su exclusión mutua.
+
+**Bootstrap inicial obligatorio:** crea el repositorio privado vacío, configura los dos secrets anteriores en el repositorio público y sube el ZIP local ya validado con:
+
+```powershell
+$env:RADAR_RUNTIME_REPOSITORY="PostalGD/ConcertRadar-runtime"
+$env:RADAR_RUNTIME_TOKEN="(configúralo en el entorno local sin pegarlo en el chat)"
+python scripts/runtime_store.py upload "$HOME\Desktop\radar-runtime-backup.zip"
+```
+
+El comando debe devolver un SHA de commit. Después puedes verificar la copia remota:
+
+```powershell
+python scripts/runtime_store.py download "$HOME\Desktop\radar-runtime-remote-check.zip"
+python scripts/runtime_snapshot.py inspect "$HOME\Desktop\radar-runtime-remote-check.zip"
+```
+
+La primera ejecución remota manual solo debe hacerse después de que esa verificación confirme los 325 eventos y 51 bandas. El workflow permanece manual; no hay cron activo.
+
 ### Ejecución remota desatendida: decisión de seguridad
 
 El workflow `.github/workflows/radar.yml` sigue siendo manual. No se habilita un cron hasta que exista un almacén persistente privado y una migración inicial comprobada. Los artifacts de Actions caducan (máximo de retención finito), y las cachés son expulsables; ninguno de los dos constituye almacenamiento primario fiable. Subir `state.json` a una rama pública tampoco es aceptable. La arquitectura objetivo es: runtime persistente privado, lock de ejecución, restauración validada, checkpoint incremental, publicación pública solo de `web/data/*.json` y calendario, y alertas con secretos de Actions. La PWA nunca debe recibir el estado interno ni las credenciales.
