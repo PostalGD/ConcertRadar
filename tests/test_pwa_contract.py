@@ -106,3 +106,15 @@ def test_runtime_snapshot_tool_never_reads_environment_secrets():
     assert "hashlib.sha256" in source
     assert "commit_file_batch" in source
     assert "apply: bool = False" in source
+
+
+def test_remote_workflow_uses_locked_private_runtime_runner():
+    workflow = (ROOT / ".github" / "workflows" / "radar.yml").read_text(encoding="utf-8")
+    assert "workflow_dispatch:" in workflow
+    assert "schedule:" not in workflow
+    assert "RADAR_RUNTIME_REPOSITORY: ${{ secrets.RADAR_RUNTIME_REPOSITORY }}" in workflow
+    assert "RADAR_RUNTIME_TOKEN: ${{ secrets.RADAR_RUNTIME_TOKEN }}" in workflow
+    assert "run: python scripts/runtime_remote_run.py" in workflow
+    assert 'OLLAMA_ENABLED: "false"' in workflow
+    assert "GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}" in workflow
+    assert "CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}" in workflow
