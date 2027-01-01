@@ -1,5 +1,5 @@
-const CACHE_NAME = "radar-conciertos-v15";
-const SHELL_ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest", "./icon.svg"];
+const CACHE_NAME = "radar-conciertos-v16";
+const SHELL_ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest", "./icon.svg", "./push-config.js"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
