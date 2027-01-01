@@ -59,3 +59,13 @@ def test_runtime_lock_release_uses_acquired_sha(monkeypatch):
     runtime_store.release_lock("lock-blob-sha", "run-123")
     assert calls[0][0] == "DELETE"
     assert calls[0][1]["json"]["sha"] == "lock-blob-sha"
+
+
+def test_runtime_lock_422_conflict_fails_closed(monkeypatch):
+    _configure(monkeypatch)
+    monkeypatch.setattr(
+        runtime_store.requests, "request",
+        lambda *args, **kwargs: Response(422, {}),
+    )
+    with pytest.raises(runtime_store.RuntimeStoreError, match="Ya existe un lock"):
+        runtime_store.acquire_lock("owner", "run-789")
