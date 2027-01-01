@@ -908,3 +908,147 @@ body {
   .welcome-copy p { max-width: 230px; }
   .topbar-actions .badge { display: none; }
 }
+
+
+/* RADAR V8 — tactile motion, consistent controls and mobile polish */
+:root {
+  --ease-out: cubic-bezier(.2,.8,.2,1);
+  --ease-spring: cubic-bezier(.22,1.18,.36,1);
+  --control-bg: #17251c;
+  --control-border: rgba(183,228,160,.17);
+}
+html { scroll-behavior: smooth; }
+body { overscroll-behavior-y: contain; }
+button, a, input, select { font: inherit; }
+button, .tag-chip, .card, .btn-link, .favorite-toggle, .tab-btn {
+  -webkit-tap-highlight-color: transparent;
+}
+button, .tag-chip, .btn-link, .favorite-toggle, .tab-btn {
+  transition:
+    color .2s var(--ease-out),
+    background-color .22s var(--ease-out),
+    border-color .22s var(--ease-out),
+    box-shadow .25s var(--ease-out),
+    transform .22s var(--ease-spring),
+    opacity .2s var(--ease-out);
+}
+button:active, .btn-link:active, .favorite-toggle:active, .tab-btn:active {
+  transform: scale(.965);
+}
+.card {
+  transform: translateY(0);
+  transition: transform .28s var(--ease-out), border-color .25s ease, box-shadow .28s ease;
+}
+.card:hover { transform: translateY(-2px); }
+.stat-card { transition: transform .28s var(--ease-spring), border-color .25s ease; }
+.stat-card:active { transform: scale(.98); }
+.tab-btn.active { animation: tab-arrive .32s var(--ease-spring) both; }
+@keyframes tab-arrive {
+  from { transform: translateY(3px) scale(.97); opacity: .7; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes card-enter {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+#events-list .event-card, #bands-list .card, #favorites-list .card {
+  animation: card-enter .38s var(--ease-out) both;
+}
+#events-list .event-card:nth-child(2n), #bands-list .card:nth-child(2n) { animation-delay: 35ms; }
+#events-list .event-card:nth-child(3n), #bands-list .card:nth-child(3n) { animation-delay: 70ms; }
+
+/* Native selects retain Android's native picker, but the closed control uses
+   the same rounded forest theme as every other interactive surface. */
+select, .filters select, .manager-grid select {
+  appearance: none;
+  -webkit-appearance: none;
+  color-scheme: dark;
+  min-height: 46px;
+  padding: .68rem 2.45rem .68rem .9rem;
+  border-radius: 14px;
+  border: 1px solid var(--control-border);
+  color: #e6eee3;
+  background-color: var(--control-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b7e4a0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right .85rem center;
+  background-size: 15px;
+  box-shadow: inset 0 1px rgba(255,255,255,.025);
+  cursor: pointer;
+}
+select:focus-visible {
+  outline: 2px solid rgba(183,228,160,.72);
+  outline-offset: 2px;
+}
+select option {
+  color: #e6eee3;
+  background: #17251c;
+}
+input[type="search"], input[type="text"] {
+  color-scheme: dark;
+  accent-color: var(--accent);
+}
+.search-box input {
+  border-radius: 15px;
+  background: linear-gradient(135deg, rgba(255,255,255,.025), transparent), #121e18;
+}
+.search-box input:focus {
+  border-color: rgba(183,228,160,.48);
+  box-shadow: 0 0 0 4px rgba(183,228,160,.07), 0 8px 24px rgba(0,0,0,.12);
+}
+.filters select:focus, .manager-grid select:focus {
+  background-color: #1b2b20;
+}
+.tag-filter-block { padding: .8rem .9rem; }
+.tag-chip { min-height: 34px; }
+.tag-chip.active { box-shadow: inset 0 0 0 1px rgba(183,228,160,.2), 0 4px 14px rgba(0,0,0,.12); }
+.favorite-toggle:hover, .btn-icon:hover { transform: translateY(-1px); border-color: rgba(183,228,160,.35); }
+.welcome-panel { animation: welcome-in .65s var(--ease-out) both; }
+@keyframes welcome-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.mark-orbit { animation: orbit-drift 16s ease-in-out infinite alternate; transform-origin: center; }
+.orbit-two { animation-duration: 21s; animation-direction: alternate-reverse; }
+@keyframes orbit-drift {
+  from { rotate: -7deg; }
+  to { rotate: 7deg; }
+}
+.pulse-dot { animation: radar-pulse 2.4s ease-in-out infinite; }
+@keyframes radar-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(183,228,160,.1), 0 0 10px rgba(183,228,160,.35); }
+  50% { box-shadow: 0 0 0 7px rgba(183,228,160,.035), 0 0 18px rgba(183,228,160,.65); }
+}
+.modal-sheet {
+  border-radius: 25px 25px 0 0;
+  box-shadow: 0 -18px 70px rgba(0,0,0,.36);
+  animation: sheet-in .32s var(--ease-out) both;
+}
+@keyframes sheet-in {
+  from { opacity: .5; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.topbar { padding-top: max(.8rem, env(safe-area-inset-top)); }
+@media (max-width:700px) {
+  body { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+  .tabs {
+    padding-bottom: calc(.5rem + env(safe-area-inset-bottom));
+    min-height: calc(66px + env(safe-area-inset-bottom));
+  }
+  .tab-btn { border-radius: 13px; }
+  .tab-btn.active { background: rgba(183,228,160,.12); }
+  .filters { gap: .55rem; }
+  .filters select { min-width: 0; font-size: .78rem; padding-left: .65rem; padding-right: 2rem; }
+  .quick-bar { padding-bottom: .15rem; }
+  .tag-chip { min-height: 36px; }
+  .card { border-radius: 18px; }
+  .welcome-panel { box-shadow: 0 12px 35px rgba(0,0,0,.18), inset 0 1px rgba(255,255,255,.025); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
