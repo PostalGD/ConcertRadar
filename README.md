@@ -56,6 +56,31 @@ La consecuencia es una cobertura limitada: la detección depende principalmente 
 
 Los planes gratuitos de terceros pueden cambiar; el código no puede garantizar que un proveedor mantenga sus condiciones para siempre.
 
+## Copias de seguridad y migración del runtime
+
+Los archivos `data/runtime/bands.json`, `state.json` y `events.json` son la fuente de verdad mutable. No se guardan en Git porque el repositorio puede ser público y el estado contiene identificadores operativos y metadatos personales. Tampoco se debe usar una caché efímera de Actions como base de datos: GitHub puede expulsarla y una ejecución posterior podría arrancar sin el histórico.
+
+La utilidad `scripts/runtime_snapshot.py` crea una copia ZIP versionada con SHA-256 de cada archivo. No lee `.env`, tokens ni claves:
+
+```powershell
+python scripts/runtime_snapshot.py export "$HOME\Desktop\radar-runtime-backup.zip"
+python scripts/runtime_snapshot.py inspect "$HOME\Desktop\radar-runtime-backup.zip"
+```
+
+La restauración es una simulación por defecto y nunca sobrescribe datos existentes sin consentimiento explícito:
+
+```powershell
+python scripts/runtime_snapshot.py restore "$HOME\Desktop\radar-runtime-backup.zip"
+# Solo después de comprobar el resumen y guardar otra copia:
+python scripts/runtime_snapshot.py restore "$HOME\Desktop\radar-runtime-backup.zip" --replace --apply
+```
+
+La importación valida estructura, tamaño, rutas e integridad antes de escribir. Usa el journal recuperable de `src/persistence.py`; si se interrumpe, la siguiente ejecución completa la restauración hacia delante. Mantén siempre el ZIP fuera del repositorio y no lo compartas públicamente.
+
+### Ejecución remota desatendida: decisión de seguridad
+
+El workflow `.github/workflows/radar.yml` sigue siendo manual. No se habilita un cron hasta que exista un almacén persistente privado y una migración inicial comprobada. Los artifacts de Actions caducan (máximo de retención finito), y las cachés son expulsables; ninguno de los dos constituye almacenamiento primario fiable. Subir `state.json` a una rama pública tampoco es aceptable. La arquitectura objetivo es: runtime persistente privado, lock de ejecución, restauración validada, checkpoint incremental, publicación pública solo de `web/data/*.json` y calendario, y alertas con secretos de Actions. La PWA nunca debe recibir el estado interno ni las credenciales.
+
 ## GitHub Actions
 
 El workflow permanece limitado a ejecución manual y no ejecuta ni publica el rastreador. No se debe activar una programación hasta diseñar una publicación remota que no exponga ni sobrescriba el estado local. La PWA servida desde GitHub Pages tampoco recibe automáticamente los artefactos locales de `web/data/`; el despliegue remoto está pendiente.
