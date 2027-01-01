@@ -40,7 +40,7 @@ def test_service_worker_cache_was_bumped_for_current_pwa():
     worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
     match = re.search(r'const CACHE_NAME = "([^"]+)"', worker)
     assert match
-    assert match.group(1) == "radar-conciertos-v9"
+    assert match.group(1) == "radar-conciertos-v10"
 
 def test_pwa_exposes_install_and_connectivity_controls():
     html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
@@ -52,3 +52,24 @@ def test_pwa_exposes_install_and_connectivity_controls():
     assert 'addEventListener("offline"' in app
     assert 'addEventListener("online"' in app
 
+
+
+def test_favorites_backup_is_additive_and_size_limited():
+    html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert 'id="export-favorites"' in html
+    assert 'id="import-favorites-trigger"' in html
+    assert 'id="import-favorites-file"' in html
+    assert 'file.size > 1024 * 1024' in app
+    assert 'favorites.bands.add(key)' in app
+    assert 'favorites.events.add(key)' in app
+    assert "schema_version !== 1" in app
+
+
+def test_service_worker_preserves_network_response_when_cache_write_fails():
+    worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+    assert "return response;" in worker
+    assert "catch (cacheError)" in worker
+    assert 'request.mode === "navigate"' in worker
+    assert 'caches.match("./index.html")' in worker
+    assert 'status: 503' in worker
