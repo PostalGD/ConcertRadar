@@ -171,3 +171,14 @@ En la primera ejecución tras actualizar, si `data/runtime/bands.json` no existe
 ## Diagnóstico de fuentes
 
 Cada ejecución registra por artista y conector el estado de la última consulta, su hora, duración, número de eventos coincidentes y error si lo hubo. La PWA muestra las últimas 20 consultas en la pestaña Cuotas y distingue estados completados, parciales y errores. Los escaneos parciales conservan la fecha del último éxito completo. `completed` significa que el conector terminó sin fallos de endpoint conocidos; `partial` indica que una o más URLs configuradas fallaron y se reintentará; `error` indica una excepción no controlada por el conector. `events_found: 0` significa que no encontró anuncios coincidentes, no que la banda no tenga conciertos. Los conectores que manejan internamente fallos transitorios pueden devolver una lista vacía y mantener el estado como completado; por eso el diagnóstico no equivale a una verificación externa de disponibilidad.
+
+
+## PWA móvil: instalación y modo sin conexión
+
+La interfaz de `web/` es una PWA estática. En Android, abre la URL publicada desde Chrome y utiliza el botón **Instalar app** cuando el navegador emita `beforeinstallprompt`; la disponibilidad depende de los criterios de instalación del navegador. Si el botón no aparece, usa el menú de Chrome → **Instalar aplicación** o **Añadir a pantalla de inicio**.
+
+En iOS/iPadOS, Safari no expone el mismo evento de instalación: abre la web en Safari, pulsa Compartir y selecciona **Añadir a pantalla de inicio**.
+
+El service worker guarda la carcasa de la PWA y conserva la última respuesta correcta de `events.json`, `bands.json` y `status.json`. Si no hay conexión, la aplicación puede mostrar esos últimos datos guardados; no rastrea conciertos ni actualiza datos sin conexión. El indicador **Sin conexión** informa del estado de red del dispositivo, no garantiza que el servidor esté disponible cuando aparece **En línea**.
+
+Los favoritos se guardan en el almacenamiento local del navegador/dispositivo. No se sincronizan entre móviles ni se incorporan a los snapshots del rastreador.
