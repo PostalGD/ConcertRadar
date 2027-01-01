@@ -439,26 +439,36 @@ function openBandModal(bandId) {
 }
 
 async function loadAll() {
-  try {
-    const [evRes, bRes, stRes] = await Promise.all([
-      fetch("./data/events.json"),
-      fetch("./data/bands.json"),
-      fetch("./data/status.json")
-    ]);
-    if (evRes.ok) {
-      const evJson = await evRes.json();
-      allEvents = evJson.events || [];
+  const resources = [
+    ["eventos", "./data/events.json"],
+    ["bandas", "./data/bands.json"],
+    ["estado", "./data/status.json"]
+  ];
+  const results = await Promise.allSettled(resources.map(async ([name, url]) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
+    return response.json();
+  }));
+  const failures = [];
+  results.forEach((result, index) => {
+    if (result.status === "rejected") {
+      failures.push(resources[index][0]);
+      console.error("Error cargando " + resources[index][0] + ":", result.reason);
+      return;
     }
-    if (bRes.ok) {
-      bandsConfig = await bRes.json();
-    }
-    if (stRes.ok) {
-      statusInfo = await stRes.json();
-    }
-  } catch (err) {
-    console.error("Error cargando datos:", err);
-  }
+    const data = result.value;
+    if (index === 0 && data && Array.isArray(data.events)) allEvents = data.events;
+    if (index === 1 && data && Array.isArray(data.bands)) bandsConfig = data;
+    if (index === 2 && data && typeof data === "object") statusInfo = data;
+  });
 
+  const loadStatus = document.getElementById("data-load-status");
+  if (loadStatus) {
+    loadStatus.textContent = failures.length
+      ? `Datos parcialmente disponibles: no se pudo cargar ${failures.join(", ")}. Se conserva lo que sí ha cargado.`
+      : "";
+    loadStatus.classList.toggle("hidden", failures.length === 0);
+  }
   const updated = statusInfo.last_run_at
     ? `Última pasada: ${new Date(statusInfo.last_run_at).toLocaleString("es-ES")}`
     : "Pendiente de primera ejecución";
