@@ -46,6 +46,7 @@ function toggleFavorite(type, key) {
   const set = favorites[type];
   if (set.has(key)) set.delete(key); else set.add(key);
   saveFavorites();
+  syncPushFavoritePreferences();
   renderStats(); renderEvents(); renderBands();
   const favTab = document.getElementById("tab-favorites");
   if (favTab && !favTab.classList.contains("hidden")) renderFavorites();
@@ -659,6 +660,25 @@ document.getElementById("push-mode")?.addEventListener("change", async () => {
     pushStatus("Preferencias de notificación actualizadas.");
   } catch (error) { pushStatus(error.message, true); }
 });
+
+
+async function syncPushFavoritePreferences() {
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+    if (!subscription) return;
+    await pushApi("/api/subscribe", {
+      method: "POST",
+      body: JSON.stringify({
+        subscription: subscription.toJSON(),
+        mode: document.getElementById("push-mode")?.value || "favorites",
+        band_ids: [...favorites.bands]
+      })
+    });
+  } catch (error) {
+    console.warn("No se pudieron sincronizar los artistas favoritos para push:", error);
+  }
+}
 
 async function loadAll() {
   const resources = [
