@@ -641,3 +641,14 @@ body {
   .radar-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media(min-width:521px) { .tabs { grid-template-columns:repeat(5,minmax(0,1fr)); } }
+
+/* Accessible keyboard focus for tab navigation and touch controls. */
+.tab-btn:focus-visible, .btn-link:focus-visible, .favorite-toggle:focus-visible,
+.tag-chip:focus-visible, input:focus-visible, select:focus-visible, button:focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:2px;
+}
+.tab-btn[aria-selected="true"] { font-weight:800; }
+@media(prefers-reduced-motion:reduce) {
+  *, *::before, *::after { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; }
+}
