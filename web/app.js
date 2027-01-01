@@ -392,6 +392,7 @@ document.getElementById("import-favorites-file")?.addEventListener("change", asy
 
 document.getElementById("band-search-input").addEventListener("input", renderBands);
 document.getElementById("favorites-only")?.addEventListener("change", renderEvents);
+document.getElementById("event-band-filter")?.addEventListener("change", renderEvents);
 document.getElementById("clear-band-filters").addEventListener("click", () => {
   selectedGenre = "ALL";
   selectedCountry = "ALL";
@@ -582,6 +583,7 @@ async function loadAll() {
   renderStats();
   renderBandTagBars();
   populateHistoryFilters();
+  populateEventBandFilter();
   renderEvents();
   renderBands();
   renderFavorites();
@@ -601,9 +603,20 @@ function renderStats() {
   document.getElementById("stat-europe").textContent = europeCount;
 }
 
+function populateEventBandFilter() {
+  const select = document.getElementById("event-band-filter");
+  if (!select) return;
+  const previous = select.value;
+  const bands = [...(bandsConfig.bands || [])].sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "es"));
+  select.innerHTML = '<option value="ALL">🎸 Todos los artistas</option>' +
+    bands.map((band) => `<option value="${escapeHtml(band.id)}">${escapeHtml(band.name)}</option>`).join("");
+  if (bands.some((band) => band.id === previous)) select.value = previous;
+}
+
 function renderEvents() {
   const q = document.getElementById("search-input").value.trim().toLowerCase();
   const region = document.getElementById("region-filter").value;
+  const artist = document.getElementById("event-band-filter")?.value || "ALL";
   const status = document.getElementById("status-filter").value;
   const sortMode = (document.getElementById("sort-filter") && document.getElementById("sort-filter").value) || "date";
   const today = new Date(todayIso() + "T00:00:00");
@@ -611,6 +624,7 @@ function renderEvents() {
 
   const filtered = getUpcomingEvents().filter((ev) => {
     if (favoriteOnly && !favorites.events.has(ev.event_key)) return false;
+    if (artist !== "ALL" && ev.band_id !== artist) return false;
     if (status !== "ALL" && ev.status !== status) return false;
     const cc = (ev.country_code || "").toUpperCase();
     if (region === "ES" && cc !== "ES") return false;
