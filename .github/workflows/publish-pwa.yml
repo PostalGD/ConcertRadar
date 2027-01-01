@@ -1,0 +1,60 @@
+name: Publicar PWA desde snapshot privado
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GIT_DEFAULT_HASH: sha256
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Configurar Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Descargar y validar snapshot privado
+        env:
+          RADAR_RUNTIME_REPOSITORY: ${{ secrets.RADAR_RUNTIME_REPOSITORY }}
+          RADAR_RUNTIME_TOKEN: ${{ secrets.RADAR_RUNTIME_TOKEN }}
+          RADAR_RUNTIME_PATH: runtime/latest.zip
+        run: |
+          python scripts/runtime_store.py download "$RUNNER_TEMP/radar-runtime.zip"
+          python scripts/runtime_snapshot.py inspect "$RUNNER_TEMP/radar-runtime.zip"
+
+      - name: Generar datos públicos mínimos de la PWA
+        run: python scripts/build_pwa_data.py "$RUNNER_TEMP/radar-runtime.zip"
+
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Preparar artefacto web
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+      - name: Publicar PWA
+        id: deployment
+        uses: actions/deploy-pages@v4
