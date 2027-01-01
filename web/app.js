@@ -1,6 +1,8 @@
 const EUROPE_CODES = new Set([
-  "ES", "PT", "FR", "DE", "IT", "GB", "UK", "NL", "BE", "AT",
-  "CH", "PL", "SE", "NO", "DK", "FI", "IE", "CZ", "HU", "GR"
+  "AD", "AT", "BE", "BG", "CH", "CY", "CZ", "DE", "DK", "EE",
+  "ES", "FI", "FR", "GB", "GR", "HR", "HU", "IE", "IS", "IT",
+  "LI", "LT", "LU", "LV", "MC", "MT", "NL", "NO", "PL", "PT",
+  "RO", "SE", "SI", "SK", "SM", "VA", "UK"
 ]);
 
 const MONTHS_ES = [
