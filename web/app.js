@@ -251,15 +251,32 @@ document.querySelectorAll("[data-ev-quick]").forEach((btn) => {
   });
 });
 
-// Navegación por pestañas
-document.querySelectorAll(".tab-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    const target = btn.dataset.tab;
-    ["events", "bands", "favorites", "history", "quotas"].forEach((t) => {
-      document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== target);
-    });
+// Navegación accesible: ratón/táctil y teclado (flechas, Home, End).
+const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
+function activateTab(target, moveFocus = false) {
+  tabButtons.forEach((btn) => {
+    const active = btn.dataset.tab === target;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+    btn.tabIndex = active ? 0 : -1;
+  });
+  ["events", "bands", "favorites", "history", "quotas"].forEach((name) => {
+    document.getElementById(`tab-${name}`).classList.toggle("hidden", name !== target);
+  });
+  if (moveFocus) tabButtons.find((btn) => btn.dataset.tab === target)?.focus();
+}
+tabButtons.forEach((btn, index) => {
+  btn.addEventListener("click", () => activateTab(btn.dataset.tab));
+  btn.addEventListener("keydown", (event) => {
+    let next = null;
+    if (event.key === "ArrowRight") next = (index + 1) % tabButtons.length;
+    if (event.key === "ArrowLeft") next = (index - 1 + tabButtons.length) % tabButtons.length;
+    if (event.key === "Home") next = 0;
+    if (event.key === "End") next = tabButtons.length - 1;
+    if (next !== null) {
+      event.preventDefault();
+      activateTab(tabButtons[next].dataset.tab, true);
+    }
   });
 });
 
