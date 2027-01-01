@@ -325,9 +325,11 @@ tabButtons.forEach((btn, index) => {
   });
 });
 
-// Listeners de filtros
-["search-input", "region-filter", "status-filter", "sort-filter"].forEach((id) => {
-  document.getElementById(id).addEventListener("input", renderEvents);
+// Search fields emit input; native/custom select controls emit change.
+// Listening to input on selects is inconsistent on mobile browsers.
+document.getElementById("search-input").addEventListener("input", renderEvents);
+["region-filter", "status-filter", "sort-filter"].forEach((id) => {
+  document.getElementById(id).addEventListener("change", renderEvents);
 });
 
 
@@ -413,8 +415,9 @@ document.getElementById("clear-band-filters").addEventListener("click", () => {
   renderBands();
 });
 
-["history-search-input", "history-band-filter", "history-country-filter"].forEach((id) => {
-  document.getElementById(id).addEventListener("input", renderHistory);
+document.getElementById("history-search-input").addEventListener("input", renderHistory);
+["history-band-filter", "history-country-filter"].forEach((id) => {
+  document.getElementById(id).addEventListener("change", renderHistory);
 });
 
 // Generador de comandos de gestión. La PWA es estática: los cambios persistentes
