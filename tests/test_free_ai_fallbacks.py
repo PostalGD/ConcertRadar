@@ -83,8 +83,8 @@ def test_ollama_empty_result_does_not_spend_groq_quota_without_cloud_second_opin
     monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
     monkeypatch.setattr(ai_router_module, "GEMINI_FREE_TIER_ENABLED", False)
     monkeypatch.setattr(ai_router_module, "CLOUDFLARE_FREE_TIER_ENABLED", False)
-    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
-    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     router = FreeAIRouter(quota_manager=QuotaManager({}))
     monkeypatch.setattr(router, "_ollama_available", lambda: True)
     monkeypatch.setattr(router, "_call_ollama_text", lambda prompt: "[]")
@@ -237,3 +237,32 @@ def test_cloudflare_extracts_openai_compatible_choices_content(monkeypatch):
     assert result == EVENT_JSON
     assert captured["chat_template_kwargs"] == {"enable_thinking": False}
     assert router.get_diagnostics()["last_cloudflare_error"] is None
+
+
+
+def test_empty_results_continue_through_selected_fallback_chain(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    monkeypatch.setattr(ai_router_module, "GEMINI_FREE_TIER_ENABLED", True)
+    monkeypatch.setattr(ai_router_module, "CLOUDFLARE_FREE_TIER_ENABLED", True)
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", True)
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-test")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "cf-test")
+    monkeypatch.setenv("GROQ_API_KEY", "groq-test")
+    monkeypatch.setattr(ai_router_module, "CLOUDFLARE_MIN_REQUEST_INTERVAL_SECONDS", 0)
+
+    quota = QuotaManager({})
+    router = FreeAIRouter(quota_manager=quota)
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    calls = []
+    monkeypatch.setattr(router, "_call_ollama_text", lambda prompt: calls.append("ollama") or "[]")
+    monkeypatch.setattr(router, "_call_gemini_text", lambda prompt: calls.append("gemini") or "[]")
+    monkeypatch.setattr(router, "_call_cloudflare_text", lambda prompt: calls.append("cloudflare") or EVENT_JSON)
+    monkeypatch.setattr(router, "_call_groq_text", lambda prompt: calls.append("groq") or EVENT_JSON)
+
+    events, provider = router.extract_events_from_text("Band", "Confirmed tour date in Berlin")
+
+    assert provider == "cloudflare-glm-4.7-flash"
+    assert events[0]["city"] == "Berlin"
+    assert calls == ["ollama", "gemini", "cloudflare"]
+    assert router.get_diagnostics()["empty_result_fallbacks"] == 2
