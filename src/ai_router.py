@@ -574,7 +574,20 @@ class FreeAIRouter:
                              if provider_name == name),
                             len(providers) - 1,
                         )
-                        if current_index + 1 < len(providers):
+                        remaining_names = {
+                            provider_name for provider_name, _provider_fn in providers[current_index + 1:]
+                        }
+                        # Keep the local-first cost guard: a valid empty Ollama
+                        # result alone must not trigger Groq. Gemini/Cloudflare
+                        # provide the required cloud second opinion; once the
+                        # cloud chain has started, later selected fallbacks may run.
+                        should_continue = current_index + 1 < len(providers)
+                        if name == "ollama-qwen3-4b":
+                            should_continue = bool(
+                                remaining_names
+                                & {"gemini-flash-lite", "cloudflare-glm-4.7-flash"}
+                            )
+                        if should_continue:
                             self._diagnostics.setdefault("empty_result_fallbacks", 0)
                             self._diagnostics["empty_result_fallbacks"] += 1
                             continue
