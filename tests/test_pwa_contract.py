@@ -118,3 +118,17 @@ def test_remote_workflow_uses_locked_private_runtime_runner():
     assert 'OLLAMA_ENABLED: "false"' in workflow
     assert "GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}" in workflow
     assert "CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}" in workflow
+
+
+
+def test_pwa_publish_runs_after_ui_changes_and_successful_crawler_only():
+    workflow = (ROOT / ".github" / "workflows" / "publish-pwa.yml").read_text(encoding="utf-8")
+    assert "workflow_dispatch:" in workflow
+    assert "workflow_run:" in workflow
+    assert 'workflows: ["Radar de Conciertos (Cada 8h + PWA Android)"]' in workflow
+    assert "branches: [main]" in workflow
+    assert "github.event.workflow_run.conclusion == 'success'" in workflow
+    assert '      - "web/**"' in workflow
+    assert "actions/configure-pages@v6" in workflow
+    assert "actions/deploy-pages@v5" in workflow
+    assert "actions/upload-pages-artifact@v4" in workflow
