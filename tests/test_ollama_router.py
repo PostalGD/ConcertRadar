@@ -392,3 +392,22 @@ def test_ollama_probe_caches_installed_model_names(monkeypatch):
 
 def test_ollama_request_timeout_has_safe_default():
     assert ai_router_module.OLLAMA_REQUEST_TIMEOUT_SECONDS == 45.0
+
+
+
+def test_ollama_readiness_diagnostics_refresh_after_successful_inference(monkeypatch):
+    monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", True)
+    monkeypatch.setattr(ai_router_module, "GEMINI_FREE_TIER_ENABLED", False)
+    monkeypatch.setattr(ai_router_module, "CLOUDFLARE_FREE_TIER_ENABLED", False)
+    monkeypatch.setattr(ai_router_module, "GROQ_FREE_TIER_ENABLED", False)
+    router = FreeAIRouter(quota_manager=QuotaManager({}))
+    monkeypatch.setattr(router, "_ollama_available", lambda: True)
+    monkeypatch.setattr(router, "_call_ollama_text", lambda prompt: EVENT_JSON)
+
+    events, provider = router.extract_events_from_text("Band", "Confirmed tour date in Berlin")
+
+    assert provider == "ollama-qwen3-4b"
+    assert events[0]["city"] == "Berlin"
+    readiness = router.get_diagnostics()["provider_readiness"]["ollama"]
+    assert readiness["selected"] is True
+    assert readiness["available"] is True
