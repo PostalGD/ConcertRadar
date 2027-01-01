@@ -70,7 +70,14 @@ def _gemini_free_tier_enabled() -> bool:
 
 
 def _cloudflare_free_tier_enabled() -> bool:
-    return _env_flag("CLOUDFLARE_FREE_TIER_ENABLED", CLOUDFLARE_FREE_TIER_ENABLED)
+    raw = os.getenv("CLOUDFLARE_FREE_TIER_ENABLED")
+    if raw is not None:
+        return raw.strip().lower() in {"1", "true", "yes", "on"}
+    # Credentials are an implicit opt-in only when no explicit flag is supplied.
+    return bool(
+        os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+        and os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+    )
 
 
 def _groq_free_tier_enabled() -> bool:
