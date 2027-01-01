@@ -128,6 +128,7 @@ def test_pwa_publish_runs_after_ui_changes_and_successful_crawler_only():
     assert 'workflows: ["Radar de Conciertos (Cada 8h + PWA Android)"]' in workflow
     assert "branches: [main]" in workflow
     assert "github.event.workflow_run.conclusion == 'success'" in workflow
+    assert "github.event_name == 'push'" in workflow
     assert '      - "web/**"' in workflow
     assert "actions/configure-pages@v6" in workflow
     assert "actions/deploy-pages@v5" in workflow
