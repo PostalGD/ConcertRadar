@@ -23,8 +23,15 @@ let quickEventFilter = "all";
 const FAVORITES_KEY = "radar-conciertos-favorites-v1";
 let favorites = loadFavorites();
 function loadFavorites() {
-  try { const value = JSON.parse(localStorage.getItem(FAVORITES_KEY) || '{"bands":[],"events":[]}'); return { bands: new Set(value.bands || []), events: new Set(value.events || []) }; }
-  catch (_) { return { bands: new Set(), events: new Set() }; }
+  try {
+    const value = JSON.parse(localStorage.getItem(FAVORITES_KEY) || '{"bands":[],"events":[]}');
+    const validKeys = (items) => Array.isArray(items)
+      ? items.filter((item) => typeof item === "string" && item.trim()).slice(0, 5000)
+      : [];
+    return { bands: new Set(validKeys(value && value.bands)), events: new Set(validKeys(value && value.events)) };
+  } catch (_) {
+    return { bands: new Set(), events: new Set() };
+  }
 }
 function saveFavorites() {
   try { localStorage.setItem(FAVORITES_KEY, JSON.stringify({ bands: [...favorites.bands], events: [...favorites.events] })); }
@@ -54,7 +61,13 @@ function escapeHtml(str) {
 }
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  // Event dates are local calendar dates; compare against the device's local day,
+  // not UTC (which can shift the visible agenda around local midnight).
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function getBandPreferredCountries(band) {
