@@ -40,7 +40,11 @@ GEMINI_MIN_REQUEST_INTERVAL_SECONDS = 4.0
 GEMINI_MAX_INPUT_CHARS = 6000
 GEMINI_MAX_COMPLETION_TOKENS = 700
 
-CLOUDFLARE_FREE_TIER_ENABLED = os.getenv("CLOUDFLARE_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+# Enable Cloudflare only when credentials exist; an explicit false remains authoritative.
+CLOUDFLARE_FREE_TIER_ENABLED = os.getenv(
+    "CLOUDFLARE_FREE_TIER_ENABLED",
+    "true" if os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN") else "false",
+).strip().lower() in {"1", "true", "yes", "on"}
 CLOUDFLARE_MODEL = "@cf/zai-org/glm-4.7-flash"
 CLOUDFLARE_MIN_REQUEST_INTERVAL_SECONDS = 0.5
 CLOUDFLARE_MAX_INPUT_CHARS = 6000
@@ -67,6 +71,10 @@ def _gemini_free_tier_enabled() -> bool:
 
 def _cloudflare_free_tier_enabled() -> bool:
     return _env_flag("CLOUDFLARE_FREE_TIER_ENABLED", CLOUDFLARE_FREE_TIER_ENABLED)
+
+
+def _groq_free_tier_enabled() -> bool:
+    return _env_flag("GROQ_FREE_TIER_ENABLED", GROQ_FREE_TIER_ENABLED)
 
 
 def _ollama_base_url() -> str:
@@ -481,7 +489,7 @@ class FreeAIRouter:
                 "model": CLOUDFLARE_MODEL,
             },
             "groq": {
-                "enabled": GROQ_FREE_TIER_ENABLED,
+                "enabled": _groq_free_tier_enabled(),
                 "key_present": groq_key_present,
                 "quota_available": groq_quota_available,
                 "selected": any(name == "groq-gpt-oss" for name, _ in providers),
