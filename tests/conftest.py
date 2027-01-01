@@ -19,5 +19,11 @@ def isolate_provider_flags_from_local_dotenv(monkeypatch):
         "OLLAMA_ENABLED",
         "GEMINI_FREE_TIER_ENABLED",
         "CLOUDFLARE_FREE_TIER_ENABLED",
+        "GROQ_FREE_TIER_ENABLED",
+        "GEMINI_API_KEY",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "GROQ_API_KEY",
+        "OLLAMA_REQUEST_TIMEOUT_SECONDS",
     ):
         monkeypatch.delenv(name, raising=False)
