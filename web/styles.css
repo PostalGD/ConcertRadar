@@ -666,3 +666,11 @@ body {
   .install-app { font-size:.68rem; padding:.3rem .4rem; }
   .topbar-actions .badge { font-size:.62rem; }
 }
+
+.favorites-backup { margin-bottom:1rem; }
+.favorites-backup .card-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
+.backup-error { color:var(--warn) !important; }
+@media(max-width:520px) {
+  .favorites-backup .card-actions { display:grid; grid-template-columns:1fr 1fr; }
+  .favorites-backup .card-actions .btn-link { justify-content:center; min-height:42px; text-align:center; }
+}
