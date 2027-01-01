@@ -90,3 +90,19 @@ def test_favorites_import_rolls_back_if_local_storage_write_fails():
     assert "const previousBands = new Set(favorites.bands);" in app
     assert "const previousEvents = new Set(favorites.events);" in app
     assert 'El navegador no permite guardar cambios.' in app
+
+
+def test_remote_radar_workflow_stays_manual_until_private_persistence_exists():
+    workflow = (ROOT / ".github" / "workflows" / "radar.yml").read_text(encoding="utf-8")
+    assert "workflow_dispatch:" in workflow
+    assert "schedule:" not in workflow
+    assert "contents: write" in workflow
+
+
+def test_runtime_snapshot_tool_never_reads_environment_secrets():
+    source = (ROOT / "scripts" / "runtime_snapshot.py").read_text(encoding="utf-8")
+    assert '".env"' not in source
+    assert "GITHUB_TOKEN" not in source
+    assert "hashlib.sha256" in source
+    assert "commit_file_batch" in source
+    assert "apply: bool = False" in source
