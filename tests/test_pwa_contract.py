@@ -40,7 +40,7 @@ def test_service_worker_cache_was_bumped_for_current_pwa():
     worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
     match = re.search(r'const CACHE_NAME = "([^"]+)"', worker)
     assert match
-    assert match.group(1) == "radar-conciertos-v8"
+    assert match.group(1) == "radar-conciertos-v9"
 
 def test_pwa_exposes_install_and_connectivity_controls():
     html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
@@ -52,7 +52,3 @@ def test_pwa_exposes_install_and_connectivity_controls():
     assert 'addEventListener("offline"' in app
     assert 'addEventListener("online"' in app
 
-
-def test_service_worker_cache_was_bumped_for_install_ui():
-    worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
-    assert 'const CACHE_NAME = "radar-conciertos-v9"' in worker
