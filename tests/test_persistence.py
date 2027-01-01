@@ -43,3 +43,35 @@ def test_save_json_removes_temporary_file_if_serialization_fails(tmp_path):
 
     assert json.loads(target.read_text(encoding="utf-8")) == {"events": ["previous"]}
     assert not list(tmp_path.glob(".events.json.*.tmp"))
+
+
+def test_publication_lock_serializes_threads_for_same_path(tmp_path):
+    import threading
+    from src.persistence import publication_lock
+
+    lock_path = tmp_path / ".publication.lock"
+    first_entered = threading.Event()
+    release_first = threading.Event()
+    second_entered = threading.Event()
+
+    def first_writer():
+        with publication_lock(lock_path):
+            first_entered.set()
+            release_first.wait(timeout=3)
+
+    def second_writer():
+        with publication_lock(lock_path):
+            second_entered.set()
+
+    first = threading.Thread(target=first_writer)
+    first.start()
+    assert first_entered.wait(timeout=2)
+
+    second = threading.Thread(target=second_writer)
+    second.start()
+    assert not second_entered.wait(timeout=0.1)
+
+    release_first.set()
+    first.join(timeout=2)
+    second.join(timeout=2)
+    assert second_entered.is_set()
