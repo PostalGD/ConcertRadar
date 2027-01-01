@@ -56,6 +56,71 @@ La consecuencia es una cobertura limitada: la detección depende principalmente 
 
 Los planes gratuitos de terceros pueden cambiar; el código no puede garantizar que un proveedor mantenga sus condiciones para siempre.
 
+## Copias de seguridad y migración del runtime
+
+Los archivos `data/runtime/bands.json`, `state.json` y `events.json` son la fuente de verdad mutable. No se guardan en Git porque el repositorio puede ser público y el estado contiene identificadores operativos y metadatos personales. Tampoco se debe usar una caché efímera de Actions como base de datos: GitHub puede expulsarla y una ejecución posterior podría arrancar sin el histórico.
+
+La utilidad `scripts/runtime_snapshot.py` crea una copia ZIP versionada con SHA-256 de cada archivo. No lee `.env`, tokens ni claves:
+
+```powershell
+python scripts/runtime_snapshot.py export "$HOME\Desktop\radar-runtime-backup.zip"
+python scripts/runtime_snapshot.py inspect "$HOME\Desktop\radar-runtime-backup.zip"
+```
+
+La restauración es una simulación por defecto y nunca sobrescribe datos existentes sin consentimiento explícito:
+
+```powershell
+python scripts/runtime_snapshot.py restore "$HOME\Desktop\radar-runtime-backup.zip"
+# Solo después de comprobar el resumen y guardar otra copia:
+python scripts/runtime_snapshot.py restore "$HOME\Desktop\radar-runtime-backup.zip" --replace --apply
+```
+
+La importación valida estructura, tamaño, rutas e integridad antes de escribir. Usa el journal recuperable de `src/persistence.py`; si se interrumpe, la siguiente ejecución completa la restauración hacia delante. Mantén siempre el ZIP fuera del repositorio y no lo compartas públicamente.
+
+### Transporte de snapshots a un repositorio privado
+
+Se incluye `scripts/runtime_store.py` para transferir el ZIP validado a un repositorio GitHub **privado separado**. El repositorio de código no debe almacenar `state.json`, `events.json`, backups ni claves. La transferencia valida el ZIP antes de subirlo y vuelve a validarlo antes de sustituir un archivo descargado.
+
+Variables de entorno:
+
+- `RADAR_RUNTIME_REPOSITORY=propietario/repositorio-privado`
+- `RADAR_RUNTIME_TOKEN=<token fine-grained con Contents: read/write solo en ese repositorio>`
+- `RADAR_RUNTIME_PATH=runtime/latest.zip` (opcional)
+
+Comandos locales (no escriben ni muestran el token):
+
+```powershell
+python scripts/runtime_store.py download "$HOME\Desktop\radar-runtime-remote.zip"
+python scripts/runtime_store.py upload "$HOME\Desktop\radar-runtime-backup.zip"
+```
+
+El primer comando no modifica el runtime actual; solo descarga y valida el ZIP. El segundo publica el snapshot como un único archivo versionado en el repositorio privado. GitHub Contents API impone límites de tamaño y serializa actualizaciones mediante SHA; los conflictos fallan de forma cerrada. No se debe ejecutar desde dos crawlers simultáneos. Antes de automatizar, añadiremos un lock distribuido y una verificación de identidad del repositorio privado.
+
+Para Actions, configura los mismos valores como secrets `RADAR_RUNTIME_REPOSITORY` y `RADAR_RUNTIME_TOKEN`; nunca los escribas en YAML ni en logs. El token debe tener acceso únicamente al repositorio de runtime, no permisos administrativos.
+
+El workflow remoto usa además un lock atómico en `runtime/.radar.lock`. Si otra ejecución ya lo creó, el crawler no arranca. El lock no caduca automáticamente: si un runner muere de forma abrupta antes de liberarlo, revisa primero en Actions que no quede ninguna ejecución activa y elimina manualmente el archivo de lock del repositorio privado antes de reintentar. No automatizamos el borrado por antigüedad para evitar que una ejecución lenta pierda su exclusión mutua.
+
+**Bootstrap inicial obligatorio:** crea el repositorio privado vacío, configura los dos secrets anteriores en el repositorio público y sube el ZIP local ya validado con:
+
+```powershell
+$env:RADAR_RUNTIME_REPOSITORY="PostalGD/ConcertRadar-runtime"
+$env:RADAR_RUNTIME_TOKEN="(configúralo en el entorno local sin pegarlo en el chat)"
+python scripts/runtime_store.py upload "$HOME\Desktop\radar-runtime-backup.zip"
+```
+
+El comando debe devolver un SHA de commit. Después puedes verificar la copia remota:
+
+```powershell
+python scripts/runtime_store.py download "$HOME\Desktop\radar-runtime-remote-check.zip"
+python scripts/runtime_snapshot.py inspect "$HOME\Desktop\radar-runtime-remote-check.zip"
+```
+
+La primera ejecución remota manual solo debe hacerse después de que esa verificación confirme los 325 eventos y 51 bandas. El workflow permanece manual; no hay cron activo.
+
+### Ejecución remota desatendida: decisión de seguridad
+
+El workflow `.github/workflows/radar.yml` sigue siendo manual. No se habilita un cron hasta que exista un almacén persistente privado y una migración inicial comprobada. Los artifacts de Actions caducan (máximo de retención finito), y las cachés son expulsables; ninguno de los dos constituye almacenamiento primario fiable. Subir `state.json` a una rama pública tampoco es aceptable. La arquitectura objetivo es: runtime persistente privado, lock de ejecución, restauración validada, checkpoint incremental, publicación pública solo de `web/data/*.json` y calendario, y alertas con secretos de Actions. La PWA nunca debe recibir el estado interno ni las credenciales.
+
 ## GitHub Actions
 
 El workflow permanece limitado a ejecución manual y no ejecuta ni publica el rastreador. No se debe activar una programación hasta diseñar una publicación remota que no exponga ni sobrescriba el estado local. La PWA servida desde GitHub Pages tampoco recibe automáticamente los artefactos locales de `web/data/`; el despliegue remoto está pendiente.
@@ -171,3 +236,21 @@ En la primera ejecución tras actualizar, si `data/runtime/bands.json` no existe
 ## Diagnóstico de fuentes
 
 Cada ejecución registra por artista y conector el estado de la última consulta, su hora, duración, número de eventos coincidentes y error si lo hubo. La PWA muestra las últimas 20 consultas en la pestaña Cuotas y distingue estados completados, parciales y errores. Los escaneos parciales conservan la fecha del último éxito completo. `completed` significa que el conector terminó sin fallos de endpoint conocidos; `partial` indica que una o más URLs configuradas fallaron y se reintentará; `error` indica una excepción no controlada por el conector. `events_found: 0` significa que no encontró anuncios coincidentes, no que la banda no tenga conciertos. Los conectores que manejan internamente fallos transitorios pueden devolver una lista vacía y mantener el estado como completado; por eso el diagnóstico no equivale a una verificación externa de disponibilidad.
+
+
+## PWA móvil: instalación y modo sin conexión
+
+La interfaz de `web/` es una PWA estática. En Android, abre la URL publicada desde Chrome y utiliza el botón **Instalar app** cuando el navegador emita `beforeinstallprompt`; la disponibilidad depende de los criterios de instalación del navegador. Si el botón no aparece, usa el menú de Chrome → **Instalar aplicación** o **Añadir a pantalla de inicio**.
+
+En iOS/iPadOS, Safari no expone el mismo evento de instalación: abre la web en Safari, pulsa Compartir y selecciona **Añadir a pantalla de inicio**.
+
+El service worker guarda la carcasa de la PWA y conserva la última respuesta correcta de `events.json`, `bands.json` y `status.json`. Si no hay conexión, la aplicación puede mostrar esos últimos datos guardados; no rastrea conciertos ni actualiza datos sin conexión. El indicador **Sin conexión** informa del estado de red del dispositivo, no garantiza que el servidor esté disponible cuando aparece **En línea**.
+
+Los favoritos se guardan en el almacenamiento local del navegador/dispositivo. No se sincronizan entre móviles ni se incorporan a los snapshots del rastreador.
+
+
+### Copias de seguridad de favoritos
+
+La pestaña **★ Favoritos** permite exportar artistas y conciertos guardados a un JSON versionado (`schema_version: 1`). La importación valida el formato, limita el archivo a 1 MB y cada lista a 5.000 identificadores, y realiza una unión aditiva: nunca elimina los favoritos que ya existían en el dispositivo. Guarda el archivo exportado fuera del almacenamiento del navegador si quieres conservarlo al cambiar de móvil o borrar los datos de la PWA.
+
+El respaldo solo contiene identificadores de favoritos; no incluye datos privados, credenciales, estado del crawler ni el histórico completo de conciertos.

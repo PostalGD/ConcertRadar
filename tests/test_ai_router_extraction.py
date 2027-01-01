@@ -133,3 +133,11 @@ def test_long_page_empty_result_gets_two_bounded_local_followup_passes(monkeypat
     diagnostics = router.get_diagnostics()
     assert diagnostics["followup_passes"] == 1
     assert diagnostics["followup_events_found"] == 1
+
+
+
+def test_system_prompt_disambiguates_similar_artist_names():
+    prompt = ai_router_module.SYSTEM_PROMPT
+
+    assert "Westside Boogie y A Boogie wit da Hoodie son artistas diferentes" in prompt
+    assert "raw_evidence debe reflejar la frase real" in prompt

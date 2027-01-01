@@ -18,10 +18,11 @@
         <small id="last-updated">Cargando estado...</small>
       </div>
     </div>
-    <span class="badge badge-info">Modo 0 €</span>
+    <div class="topbar-actions"><span id="connection-status" class="connection-status" role="status">Conectando…</span><button id="install-app" class="btn-link install-app hidden" type="button">＋ Instalar app</button><span class="badge badge-info">Modo 0 €</span></div>
   </header>
 
   <main class="container">
+    <p id="data-load-status" class="data-load-warning hidden" role="status" aria-live="polite"></p>
     <!-- Resumen rápido -->
     <section class="stats-grid" aria-label="Resumen">
       <div class="stat-card">
@@ -37,26 +38,28 @@
         <span class="stat-label">Bandas</span>
       </div>
       <div class="stat-card">
-        <span class="stat-value" id="stat-history">0</span>
-        <span class="stat-label">Historial</span>
+        <span class="stat-value" id="stat-europe">0</span>
+        <span class="stat-label">Europa (sin ES)</span>
       </div>
     </section>
 
     <!-- Navegación principal -->
-    <nav class="tabs" aria-label="Secciones">
-      <button class="tab-btn active" data-tab="events">Conciertos</button>
-      <button class="tab-btn" data-tab="bands">Bandas</button>
-      <button class="tab-btn" data-tab="history">Historial</button>
-      <button class="tab-btn" data-tab="quotas">Cuotas</button>
+    <nav class="tabs" role="tablist" aria-label="Secciones">
+      <button class="tab-btn active" id="tab-button-events" role="tab" aria-controls="tab-events" aria-selected="true" tabindex="0" data-tab="events">Conciertos</button>
+      <button class="tab-btn" id="tab-button-bands" role="tab" aria-controls="tab-bands" aria-selected="false" tabindex="-1" data-tab="bands">Bandas</button>
+      <button class="tab-btn" id="tab-button-favorites" role="tab" aria-controls="tab-favorites" aria-selected="false" tabindex="-1" data-tab="favorites">★ Favoritos</button>
+      <button class="tab-btn" id="tab-button-history" role="tab" aria-controls="tab-history" aria-selected="false" tabindex="-1" data-tab="history">Historial</button>
+      <button class="tab-btn" id="tab-button-quotas" role="tab" aria-controls="tab-quotas" aria-selected="false" tabindex="-1" data-tab="quotas">Radar</button>
     </nav>
 
     <!-- TAB 1: Próximos Conciertos -->
-    <section id="tab-events">
+    <section id="tab-events" role="tabpanel" aria-labelledby="tab-button-events" tabindex="0">
       <div class="filters">
         <div class="search-box">
           <span class="search-icon" aria-hidden="true">🔍</span>
           <input id="search-input" type="search" placeholder="Buscar concierto por banda, ciudad, sala o país..." />
         </div>
+        <select id="event-band-filter" aria-label="Filtrar por artista"><option value="ALL">🎸 Todos los artistas</option></select>
         <select id="region-filter" aria-label="Filtrar por región">
           <option value="ALL">🌍 Todas las regiones</option>
           <option value="ES">🇪🇸 España (ES)</option>
@@ -73,6 +76,7 @@
           <option value="price">💶 Precio (más baratos)</option>
         </select>
       </div>
+      <label class="favorite-filter"><input id="favorites-only" type="checkbox" /> Solo favoritos</label>
       <div class="quick-bar">
         <button type="button" class="tag-chip active" data-ev-quick="all">Todos</button>
         <button type="button" class="tag-chip" data-ev-quick="es">🇪🇸 España</button>
@@ -84,7 +88,7 @@
     </section>
 
     <!-- TAB 2: Bandas (con Search Bar y Tags de Género / País Preferido) -->
-    <section id="tab-bands" class="hidden">
+    <section id="tab-bands" role="tabpanel" aria-labelledby="tab-button-bands" tabindex="0" class="hidden">
       <article class="card band-manager">
         <div class="card-head">
           <div>
@@ -146,8 +150,21 @@
       <div id="bands-list"></div>
     </section>
 
+    <section id="tab-favorites" role="tabpanel" aria-labelledby="tab-button-favorites" tabindex="0" class="hidden">
+      <article class="card favorites-backup">
+        <div class="card-head"><div><h2 class="band-name">Copia de seguridad</h2><p class="meta">Exporta tus favoritos o recupéralos en otro dispositivo. No incluye datos del radar.</p></div><span class="badge badge-info">Solo dispositivo</span></div>
+        <div class="card-actions">
+          <button type="button" class="btn-link btn-secondary" id="export-favorites">↓ Exportar favoritos</button>
+          <button type="button" class="btn-link btn-secondary" id="import-favorites-trigger">↑ Importar copia</button>
+          <input id="import-favorites-file" type="file" accept="application/json,.json" class="hidden" />
+        </div>
+        <p id="favorites-backup-status" class="meta" role="status" aria-live="polite">La importación añade favoritos; no elimina los que ya tienes.</p>
+      </article>
+      <div id="favorites-list"></div>
+    </section>
+
     <!-- TAB 3: Historial de dónde tocaron en el pasado -->
-    <section id="tab-history" class="hidden">
+    <section id="tab-history" role="tabpanel" aria-labelledby="tab-button-history" tabindex="0" class="hidden">
       <div class="filters">
         <div class="search-box">
           <span class="search-icon" aria-hidden="true">🕰️</span>
@@ -164,7 +181,7 @@
     </section>
 
     <!-- TAB 4: Cuotas gratis -->
-    <section id="tab-quotas" class="hidden">
+    <section id="tab-quotas" role="tabpanel" aria-labelledby="tab-button-quotas" tabindex="0" class="hidden">
       <div id="quotas-list"></div>
     </section>
   </main>
