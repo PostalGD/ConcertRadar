@@ -124,6 +124,7 @@ def test_cloudflare_provider_uses_bounded_free_tier_request(monkeypatch):
     assert events[0]["city"] == "Berlin"
     assert "@cf/zai-org/glm-4.7-flash" in captured["url"]
     assert captured["json"]["max_completion_tokens"] == ai_router_module.CLOUDFLARE_MAX_COMPLETION_TOKENS
+    assert captured["json"]["chat_template_kwargs"] == {"enable_thinking": False}
     assert state["quotas"]["daily_counts"]["cloudflare"] == 1
 
 
@@ -203,3 +204,36 @@ def test_cloudflare_credentials_do_not_override_explicit_opt_in_requirement(monk
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account")
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
     assert ai_router_module._cloudflare_free_tier_enabled() is False
+
+
+
+def test_cloudflare_extracts_openai_compatible_choices_content(monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_FREE_TIER_ENABLED", "true")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
+    monkeypatch.setattr(ai_router_module, "CLOUDFLARE_MIN_REQUEST_INTERVAL_SECONDS", 0)
+    captured = {}
+    payload = {
+        "success": True,
+        "result": {
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": EVENT_JSON,
+                    "reasoning": "hidden reasoning should not be used as output",
+                }
+            }]
+        },
+    }
+
+    def fake_post(url, **kwargs):
+        captured.update(kwargs["json"])
+        return SimpleNamespace(status_code=200, json=lambda: payload, text="")
+
+    monkeypatch.setattr(ai_router_module.requests, "post", fake_post)
+    router = FreeAIRouter(quota_manager=QuotaManager({}))
+    result = router._call_cloudflare_text("extract event")
+
+    assert result == EVENT_JSON
+    assert captured["chat_template_kwargs"] == {"enable_thinking": False}
+    assert router.get_diagnostics()["last_cloudflare_error"] is None
