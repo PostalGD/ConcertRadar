@@ -89,3 +89,37 @@ def test_curated_arctic_live_source_override_preserves_runtime_band_settings():
     assert band["sources"]["tour_path_hints"] == []
     assert band["sources"]["youtube_handle"] == "@arcticmonkeys"
     assert band["priority"] == "high"
+
+
+
+def test_merge_seed_promoters_adds_new_sources_without_overwriting_runtime_edits():
+    runtime = {
+        "promoters_and_festivals": [
+            {"id": "existing", "name": "User edited name", "url": "https://custom.example"}
+        ]
+    }
+    seed = {
+        "promoters_and_festivals": [
+            {"id": "existing", "name": "Seed name", "url": "https://seed.example"},
+            {"id": "new-promoter", "name": "New promoter", "url": "https://new.example"},
+        ]
+    }
+
+    changed = main._merge_seed_promoters(runtime, seed)
+
+    assert changed is True
+    assert runtime["promoters_and_festivals"] == [
+        {"id": "existing", "name": "User edited name", "url": "https://custom.example"},
+        {"id": "new-promoter", "name": "New promoter", "url": "https://new.example"},
+    ]
+
+
+def test_merge_seed_promoters_is_idempotent():
+    runtime = {"promoters_and_festivals": []}
+    seed = {"promoters_and_festivals": [
+        {"id": "new-promoter", "name": "New promoter", "url": "https://new.example"}
+    ]}
+
+    assert main._merge_seed_promoters(runtime, seed) is True
+    assert main._merge_seed_promoters(runtime, seed) is False
+    assert len(runtime["promoters_and_festivals"]) == 1
