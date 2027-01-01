@@ -138,3 +138,24 @@ def test_pwa_publish_runs_after_ui_changes_and_successful_crawler_only():
     assert "actions/configure-pages@v6" in workflow
     assert "actions/deploy-pages@v5" in workflow
     assert "actions/upload-pages-artifact@v5" in workflow
+
+
+
+def test_pwa_v8_uses_consistent_rounded_dark_selects_and_motion():
+    css = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
+    assert "appearance: none;" in css
+    assert "background-image: url(\"data:image/svg+xml" in css
+    assert "select option" in css
+    assert "background: #17251c;" in css
+    assert "@keyframes card-enter" in css
+    assert "@keyframes radar-pulse" in css
+    assert "@keyframes sheet-in" in css
+    assert "prefers-reduced-motion: reduce" in css
+
+
+def test_pwa_brand_icon_stays_in_deep_forest_green():
+    icon = (ROOT / "web" / "icon.svg").read_text(encoding="utf-8")
+    manifest = (ROOT / "web" / "manifest.webmanifest").read_text(encoding="utf-8")
+    assert "#0c1511" in icon
+    assert "#b7e4a0" in icon
+    assert "./icon.svg" in manifest
