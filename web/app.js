@@ -555,6 +555,114 @@ function openBandModal(bandId) {
   document.getElementById("band-modal").classList.remove("hidden");
 }
 
+
+async function loadPushConfig() {
+  const response = await fetch("./data/status.json", { cache: "no-store" });
+  if (!response.ok) throw new Error("No se pudo cargar la configuración de push.");
+  const data = await response.json();
+  return data.push_public_key || "";
+}
+function pushStatus(message, isError = false) {
+  const node = document.getElementById("push-status");
+  if (!node) return;
+  node.textContent = message;
+  node.classList.toggle("error", isError);
+}
+function base64UrlToBytes(value) {
+  const padding = "=".repeat((4 - value.length % 4) % 4);
+  const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+}
+async function pushApi(path, options = {}) {
+  const base = (window.RADAR_PUSH_API || "").replace(/\/$/, "");
+  if (!base) throw new Error("El servicio de notificaciones todavía no está configurado.");
+  const response = await fetch(base + path, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || `Servicio push: HTTP ${response.status}`);
+  }
+  return response.status === 204 ? null : response.json();
+}
+async function enablePushNotifications() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+    pushStatus("Este navegador no admite notificaciones push.", true); return;
+  }
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") throw new Error("Permiso de notificaciones no concedido.");
+    const registration = await navigator.serviceWorker.ready;
+    const publicKey = await loadPushConfig();
+    if (!publicKey) throw new Error("Falta configurar la clave pública VAPID.");
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: base64UrlToBytes(publicKey)
+      });
+    }
+    await pushApi("/api/subscribe", {
+      method: "POST",
+      body: JSON.stringify({
+        subscription: subscription.toJSON(),
+        mode: document.getElementById("push-mode").value,
+        band_ids: [...favorites.bands]
+      })
+    });
+    pushStatus("Notificaciones activadas en este dispositivo. Puedes cerrar Radar.");
+    updatePushControls();
+  } catch (error) {
+    pushStatus(error.message || "No se pudieron activar las notificaciones.", true);
+  }
+}
+async function disablePushNotifications() {
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+    if (subscription) {
+      await pushApi("/api/unsubscribe", { method: "POST", body: JSON.stringify({ endpoint: subscription.endpoint }) });
+      await subscription.unsubscribe();
+    }
+    pushStatus("Notificaciones desactivadas en este dispositivo.");
+    updatePushControls();
+  } catch (error) {
+    pushStatus(error.message || "No se pudieron desactivar las notificaciones.", true);
+  }
+}
+async function updatePushControls() {
+  const enable = document.getElementById("push-enable");
+  const disable = document.getElementById("push-disable");
+  const mode = document.getElementById("push-mode");
+  if (!enable || !disable) return;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+    enable.classList.toggle("hidden", Boolean(subscription));
+    disable.classList.toggle("hidden", !subscription);
+    if (subscription) pushStatus("Este dispositivo está suscrito a notificaciones.");
+  } catch (_) {
+    enable.classList.remove("hidden");
+    disable.classList.add("hidden");
+  }
+  if (mode) mode.disabled = !("PushManager" in window);
+}
+document.getElementById("push-enable")?.addEventListener("click", enablePushNotifications);
+document.getElementById("push-disable")?.addEventListener("click", disablePushNotifications);
+document.getElementById("push-mode")?.addEventListener("change", async () => {
+  const registration = await navigator.serviceWorker.ready;
+  const subscription = await registration.pushManager.getSubscription();
+  if (!subscription) return;
+  try {
+    await pushApi("/api/subscribe", {
+      method: "POST",
+      body: JSON.stringify({ subscription: subscription.toJSON(), mode: document.getElementById("push-mode").value, band_ids: [...favorites.bands] })
+    });
+    pushStatus("Preferencias de notificación actualizadas.");
+  } catch (error) { pushStatus(error.message, true); }
+});
+
 async function loadAll() {
   const resources = [
     ["eventos", "./data/events.json"],
@@ -600,6 +708,7 @@ async function loadAll() {
   renderFavorites();
   renderHistory();
   renderQuotas();
+  updatePushControls();
 }
 
 function renderStats() {
