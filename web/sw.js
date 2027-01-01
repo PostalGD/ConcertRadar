@@ -1,4 +1,4 @@
-const CACHE_NAME = "radar-conciertos-v12";
+const CACHE_NAME = "radar-conciertos-v13";
 const SHELL_ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
