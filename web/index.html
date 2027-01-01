@@ -149,7 +149,18 @@
       <div id="bands-list"></div>
     </section>
 
-    <section id="tab-favorites" role="tabpanel" aria-labelledby="tab-button-favorites" tabindex="0" class="hidden"><div id="favorites-list"></div></section>
+    <section id="tab-favorites" role="tabpanel" aria-labelledby="tab-button-favorites" tabindex="0" class="hidden">
+      <article class="card favorites-backup">
+        <div class="card-head"><div><h2 class="band-name">Copia de seguridad</h2><p class="meta">Exporta tus favoritos o recupéralos en otro dispositivo. No incluye datos del radar.</p></div><span class="badge badge-info">Solo dispositivo</span></div>
+        <div class="card-actions">
+          <button type="button" class="btn-link btn-secondary" id="export-favorites">↓ Exportar favoritos</button>
+          <button type="button" class="btn-link btn-secondary" id="import-favorites-trigger">↑ Importar copia</button>
+          <input id="import-favorites-file" type="file" accept="application/json,.json" class="hidden" />
+        </div>
+        <p id="favorites-backup-status" class="meta" role="status" aria-live="polite">La importación añade favoritos; no elimina los que ya tienes.</p>
+      </article>
+      <div id="favorites-list"></div>
+    </section>
 
     <!-- TAB 3: Historial de dónde tocaron en el pasado -->
     <section id="tab-history" role="tabpanel" aria-labelledby="tab-button-history" tabindex="0" class="hidden">
