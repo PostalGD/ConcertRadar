@@ -119,6 +119,49 @@ def upload_snapshot(source: Path, message: str = "Update Radar runtime snapshot"
     return result["commit"]["sha"]
 
 
+
+def acquire_lock(owner: str, run_id: str) -> str:
+    """Atomically create a lock file in the private store repository.
+
+    GitHub Contents API returns 409 when the path already exists, so only one
+    workflow can acquire it. A stale lock is intentionally never auto-deleted.
+    """
+    repository, token, _ = _configuration()
+    lock_path = "runtime/.radar.lock"
+    payload = {
+        "message": f"Acquire Radar runtime lock for {run_id}",
+        "content": base64.b64encode(
+            (f"owner={owner}\\nrun_id={run_id}\\n").encode("utf-8")
+        ).decode("ascii"),
+        "committer": {"name": "Radar de Conciertos", "email": "radar-bot@users.noreply.github.com"},
+    }
+    try:
+        result = _request("PUT", _url(repository, lock_path), token, json=payload)
+    except RuntimeStoreError as exc:
+        if "409" in str(exc) or "Conflicto concurrente" in str(exc):
+            raise RuntimeStoreError("Ya existe un lock de Radar; otra ejecución puede estar activa. No se ha iniciado el crawler.") from exc
+        raise
+    if not result or not result.get("content", {}).get("sha"):
+        raise RuntimeStoreError("GitHub no confirmó la adquisición del lock.")
+    return result["content"]["sha"]
+
+
+def release_lock(lock_sha: str, run_id: str) -> None:
+    """Release only the exact lock blob acquired by this run."""
+    repository, token, _ = _configuration()
+    lock_path = "runtime/.radar.lock"
+    result = _request(
+        "DELETE", _url(repository, lock_path), token,
+        json={
+            "message": f"Release Radar runtime lock for {run_id}",
+            "sha": lock_sha,
+            "committer": {"name": "Radar de Conciertos", "email": "radar-bot@users.noreply.github.com"},
+        },
+    )
+    if result is None:
+        raise RuntimeStoreError("El lock desapareció antes de poder liberarlo; requiere revisión manual.")
+
+
 def main() -> int:
     import argparse
     parser = argparse.ArgumentParser(description="Transferencia del snapshot runtime a un repositorio privado.")
