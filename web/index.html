@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b1120" />
+  <meta name="theme-color" content="#0c1511" />
+  <meta name="description" content="Sigue a tus artistas y descubre sus próximos conciertos en España y Europa." />
   <title>Radar de Conciertos</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
@@ -22,6 +23,18 @@
   </header>
 
   <main class="container">
+    <section class="welcome-panel" aria-label="Presentación">
+      <div class="welcome-copy">
+        <span class="eyebrow"><span class="pulse-dot"></span> TU RADAR MUSICAL</span>
+        <h2>Que no se te escape<br /><em>ningún directo.</em></h2>
+        <p>Fechas, salas y giras de los artistas que sigues. Todo en un solo lugar.</p>
+      </div>
+      <div class="welcome-mark" aria-hidden="true">
+        <span class="mark-orbit orbit-one"></span>
+        <span class="mark-orbit orbit-two"></span>
+        <span class="mark-core">R</span>
+      </div>
+    </section>
     <p id="data-load-status" class="data-load-warning hidden" role="status" aria-live="polite"></p>
     <!-- Resumen rápido -->
     <section class="stats-grid" aria-label="Resumen">
@@ -45,11 +58,11 @@
 
     <!-- Navegación principal -->
     <nav class="tabs" role="tablist" aria-label="Secciones">
-      <button class="tab-btn active" id="tab-button-events" role="tab" aria-controls="tab-events" aria-selected="true" tabindex="0" data-tab="events">Conciertos</button>
-      <button class="tab-btn" id="tab-button-bands" role="tab" aria-controls="tab-bands" aria-selected="false" tabindex="-1" data-tab="bands">Bandas</button>
-      <button class="tab-btn" id="tab-button-favorites" role="tab" aria-controls="tab-favorites" aria-selected="false" tabindex="-1" data-tab="favorites">★ Favoritos</button>
-      <button class="tab-btn" id="tab-button-history" role="tab" aria-controls="tab-history" aria-selected="false" tabindex="-1" data-tab="history">Historial</button>
-      <button class="tab-btn" id="tab-button-quotas" role="tab" aria-controls="tab-quotas" aria-selected="false" tabindex="-1" data-tab="quotas">Radar</button>
+      <button class="tab-btn active" id="tab-button-events" role="tab" aria-controls="tab-events" aria-selected="true" tabindex="0" data-tab="events">⌂ <span>Conciertos</span></button>
+      <button class="tab-btn" id="tab-button-bands" role="tab" aria-controls="tab-bands" aria-selected="false" tabindex="-1" data-tab="bands">♫ <span>Artistas</span></button>
+      <button class="tab-btn" id="tab-button-favorites" role="tab" aria-controls="tab-favorites" aria-selected="false" tabindex="-1" data-tab="favorites">☆ <span>Guardados</span></button>
+      <button class="tab-btn" id="tab-button-history" role="tab" aria-controls="tab-history" aria-selected="false" tabindex="-1" data-tab="history">◷ <span>Historial</span></button>
+      <button class="tab-btn" id="tab-button-quotas" role="tab" aria-controls="tab-quotas" aria-selected="false" tabindex="-1" data-tab="quotas">◉ <span>Estado</span></button>
     </nav>
 
     <!-- TAB 1: Próximos Conciertos -->
