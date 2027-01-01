@@ -34,8 +34,13 @@ function loadFavorites() {
   }
 }
 function saveFavorites() {
-  try { localStorage.setItem(FAVORITES_KEY, JSON.stringify({ bands: [...favorites.bands], events: [...favorites.events] })); }
-  catch (_) { /* Private browsing/storage restrictions must not break browsing. */ }
+  try {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify({ bands: [...favorites.bands], events: [...favorites.events] }));
+    return true;
+  } catch (_) {
+    // Storage restrictions must not break browsing, but callers must not claim persistence.
+    return false;
+  }
 }
 function toggleFavorite(type, key) {
   const set = favorites[type];
@@ -378,10 +383,16 @@ document.getElementById("import-favorites-file")?.addEventListener("change", asy
     };
     const bands = parseKeys(source.bands);
     const events = parseKeys(source.events);
-    const before = favorites.bands.size + favorites.events.size;
+    const previousBands = new Set(favorites.bands);
+    const previousEvents = new Set(favorites.events);
+    const before = previousBands.size + previousEvents.size;
     bands.forEach((key) => favorites.bands.add(key));
     events.forEach((key) => favorites.events.add(key));
-    saveFavorites();
+    if (!saveFavorites()) {
+      favorites.bands = previousBands;
+      favorites.events = previousEvents;
+      throw new Error("El navegador no permite guardar cambios. No se ha modificado tu lista.");
+    }
     renderStats(); renderEvents(); renderBands(); renderFavorites();
     const added = favorites.bands.size + favorites.events.size - before;
     setFavoriteBackupStatus(`Copia importada: ${added} favoritos nuevos añadidos. Los existentes se han conservado.`);
