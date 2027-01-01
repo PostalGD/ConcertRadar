@@ -60,6 +60,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_FREE_TIER_ENABLED: ${{ vars.CLOUDFLARE_FREE_TIER_ENABLED }}
           OLLAMA_ENABLED: "false"
+          RADAR_PUSH_API_URL: ${{ vars.RADAR_PUSH_API_URL }}
+          RADAR_PUSH_API_TOKEN: ${{ secrets.RADAR_PUSH_API_TOKEN }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_TO_EMAIL: ${{ secrets.RESEND_TO_EMAIL }}
         run: python scripts/runtime_remote_run.py
