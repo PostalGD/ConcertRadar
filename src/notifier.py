@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import os
 import re
+from html import escape as html_escape
+from urllib.parse import urlparse
 from datetime import date
 from typing import Any
 
@@ -41,13 +43,14 @@ def _find_band(bands_cfg: dict, query: str) -> dict | None:
 
 def format_event_message(ev: dict[str, Any]) -> str:
     """Formatea un evento en un mensaje claro para Telegram con precio y mapa."""
-    band = ev.get("band_name", "Banda")
-    date_local = ev.get("date_local", "Fecha por confirmar")
-    time_local = f" {ev['time_local']}" if ev.get("time_local") else ""
-    city = ev.get("city", "Ciudad")
-    cc = f" ({ev['country_code']})" if ev.get("country_code") else ""
-    venue = ev.get("venue") or "Sala por confirmar"
-    addr = f" ({ev['venue_address']})" if ev.get("venue_address") else ""
+    # Source-derived values are untrusted; escape them before Telegram HTML.
+    band = html_escape(str(ev.get("band_name", "Banda")))
+    date_local = html_escape(str(ev.get("date_local", "Fecha por confirmar")))
+    time_local = f" {html_escape(str(ev['time_local']))}" if ev.get("time_local") else ""
+    city = html_escape(str(ev.get("city", "Ciudad")))
+    cc = f" ({html_escape(str(ev['country_code']))})" if ev.get("country_code") else ""
+    venue = html_escape(str(ev.get("venue") or "Sala por confirmar"))
+    addr = f" ({html_escape(str(ev['venue_address']))})" if ev.get("venue_address") else ""
     price_text = ev.get("price_text")
     map_url = ev.get("map_url")
     status = ev.get("status", "announced")
@@ -64,14 +67,29 @@ def format_event_message(ev: dict[str, Any]) -> str:
         dist_label = "En Madrid (0 km)" if dist_km < 25 else f"~{int(round(dist_km)):,} km de Madrid".replace(",", ".")
         lines.append(f"📏 <b>Distancia:</b> {dist_label}")
     if price_text:
-        lines.append(f"💶 <b>Precio:</b> {price_text}")
-    lines.append(f"🏷️ <b>Estado:</b> {status} | <b>Fuente:</b> {source_type}")
+        lines.append(f"💶 <b>Precio:</b> {html_escape(str(price_text))}")
+    lines.append(
+        f"🏷️ <b>Estado:</b> {html_escape(str(status))} | "
+        f"<b>Fuente:</b> {html_escape(str(source_type))}"
+    )
+
+    def safe_http_url(value: object) -> str | None:
+        candidate = str(value or "").strip()
+        try:
+            parsed = urlparse(candidate)
+        except ValueError:
+            return None
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            return None
+        return html_escape(candidate, quote=True)
 
     links = []
-    if ticket_url:
-        links.append(f'🎟️ <a href="{ticket_url}">Entradas / Fuente</a>')
-    if map_url:
-        links.append(f'🗺️ <a href="{map_url}">Ver sala en mapa</a>')
+    safe_ticket_url = safe_http_url(ticket_url)
+    safe_map_url = safe_http_url(map_url)
+    if safe_ticket_url:
+        links.append(f'🎟️ <a href="{safe_ticket_url}">Entradas / Fuente</a>')
+    if safe_map_url:
+        links.append(f'🗺️ <a href="{safe_map_url}">Ver sala en mapa</a>')
     if links:
         lines.append(" · ".join(links))
     return "\n".join(lines)
