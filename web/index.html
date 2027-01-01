@@ -43,16 +43,16 @@
     </section>
 
     <!-- Navegación principal -->
-    <nav class="tabs" aria-label="Secciones">
-      <button class="tab-btn active" data-tab="events">Conciertos</button>
-      <button class="tab-btn" data-tab="bands">Bandas</button>
-      <button class="tab-btn" data-tab="favorites">★ Favoritos</button>
-      <button class="tab-btn" data-tab="history">Historial</button>
-      <button class="tab-btn" data-tab="quotas">Radar</button>
+    <nav class="tabs" role="tablist" aria-label="Secciones">
+      <button class="tab-btn active" id="tab-button-events" role="tab" aria-controls="tab-events" aria-selected="true" tabindex="0" data-tab="events">Conciertos</button>
+      <button class="tab-btn" id="tab-button-bands" role="tab" aria-controls="tab-bands" aria-selected="false" tabindex="-1" data-tab="bands">Bandas</button>
+      <button class="tab-btn" id="tab-button-favorites" role="tab" aria-controls="tab-favorites" aria-selected="false" tabindex="-1" data-tab="favorites">★ Favoritos</button>
+      <button class="tab-btn" id="tab-button-history" role="tab" aria-controls="tab-history" aria-selected="false" tabindex="-1" data-tab="history">Historial</button>
+      <button class="tab-btn" id="tab-button-quotas" role="tab" aria-controls="tab-quotas" aria-selected="false" tabindex="-1" data-tab="quotas">Radar</button>
     </nav>
 
     <!-- TAB 1: Próximos Conciertos -->
-    <section id="tab-events">
+    <section id="tab-events" role="tabpanel" aria-labelledby="tab-button-events" tabindex="0">
       <div class="filters">
         <div class="search-box">
           <span class="search-icon" aria-hidden="true">🔍</span>
@@ -86,7 +86,7 @@
     </section>
 
     <!-- TAB 2: Bandas (con Search Bar y Tags de Género / País Preferido) -->
-    <section id="tab-bands" class="hidden">
+    <section id="tab-bands" role="tabpanel" aria-labelledby="tab-button-bands" tabindex="0" class="hidden">
       <article class="card band-manager">
         <div class="card-head">
           <div>
@@ -148,10 +148,10 @@
       <div id="bands-list"></div>
     </section>
 
-    <section id="tab-favorites" class="hidden"><div id="favorites-list"></div></section>
+    <section id="tab-favorites" role="tabpanel" aria-labelledby="tab-button-favorites" tabindex="0" class="hidden"><div id="favorites-list"></div></section>
 
     <!-- TAB 3: Historial de dónde tocaron en el pasado -->
-    <section id="tab-history" class="hidden">
+    <section id="tab-history" role="tabpanel" aria-labelledby="tab-button-history" tabindex="0" class="hidden">
       <div class="filters">
         <div class="search-box">
           <span class="search-icon" aria-hidden="true">🕰️</span>
@@ -168,7 +168,7 @@
     </section>
 
     <!-- TAB 4: Cuotas gratis -->
-    <section id="tab-quotas" class="hidden">
+    <section id="tab-quotas" role="tabpanel" aria-labelledby="tab-button-quotas" tabindex="0" class="hidden">
       <div id="quotas-list"></div>
     </section>
   </main>
