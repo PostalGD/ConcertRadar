@@ -48,13 +48,13 @@ jobs:
         run: python scripts/build_pwa_data.py "$RUNNER_TEMP/radar-runtime.zip"
 
       - name: Configurar GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Preparar artefacto web
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: web
 
       - name: Publicar PWA
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
