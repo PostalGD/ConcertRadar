@@ -164,7 +164,24 @@
     </section>
 
     <section id="tab-favorites" role="tabpanel" aria-labelledby="tab-button-favorites" tabindex="0" class="hidden">
-      <article class="card favorites-backup">
+      
+      <article class="card push-settings">
+        <div class="card-head">
+          <div><h2 class="band-name">Notificaciones en este móvil</h2><p class="meta">Recibe avisos aunque Radar esté cerrado. Se entregan mediante Android.</p></div>
+          <span class="badge badge-info">Web Push</span>
+        </div>
+        <label class="push-mode-label" for="push-mode">Qué conciertos quieres recibir</label>
+        <select id="push-mode" aria-label="Preferencias de notificaciones">
+          <option value="favorites">Solo artistas favoritos</option>
+          <option value="all">Todos los artistas seguidos</option>
+        </select>
+        <div class="card-actions">
+          <button type="button" class="btn-link" id="push-enable">Activar notificaciones</button>
+          <button type="button" class="btn-link btn-secondary hidden" id="push-disable">Desactivar en este móvil</button>
+        </div>
+        <p id="push-status" class="meta" role="status" aria-live="polite">Configura las notificaciones para este dispositivo.</p>
+      </article>
+\n      <article class="card favorites-backup">
         <div class="card-head"><div><h2 class="band-name">Copia de seguridad</h2><p class="meta">Exporta tus favoritos o recupéralos en otro dispositivo. No incluye datos del radar.</p></div><span class="badge badge-info">Solo dispositivo</span></div>
         <div class="card-actions">
           <button type="button" class="btn-link btn-secondary" id="export-favorites">↓ Exportar favoritos</button>
