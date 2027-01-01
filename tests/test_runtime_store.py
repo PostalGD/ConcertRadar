@@ -105,3 +105,19 @@ def test_runtime_store_does_not_replace_destination_with_invalid_remote_data(tmp
     with pytest.raises(Exception):
         runtime_store.download_snapshot(destination)
     assert destination.read_bytes() == b"previous-safe-file"
+
+
+def test_runtime_store_cli_imports_when_invoked_by_file_path():
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run(
+        [sys.executable, "scripts/runtime_store.py", "--help"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "Transferencia del snapshot runtime" in result.stdout
