@@ -35,7 +35,7 @@ def main() -> int:
             )
             runtime_snapshot.restore_snapshot(remote_zip, replace=True, apply=True)
 
-            command = [sys.executable, "-m", "src.main", "--no-notify"]
+            command = [sys.executable, "-m", "src.main"]
             completed = subprocess.run(command, cwd=ROOT, check=False)
             if completed.returncode != 0:
                 print(f"Radar terminó con código {completed.returncode}; se conserva el snapshot remoto anterior.")
