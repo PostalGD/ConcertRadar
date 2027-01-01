@@ -61,3 +61,29 @@ def test_checkpoint_deduplicates_against_previously_persisted_events(monkeypatch
     assert rejected == {}
     assert pending == []
     assert len(events_data["events"]) == 1
+
+
+
+def test_curated_arctic_live_source_override_preserves_runtime_band_settings():
+    from src.main import _apply_curated_source_overrides
+
+    runtime = {
+        "bands": [{
+            "id": "arctic-monkeys",
+            "name": "Arctic Monkeys",
+            "priority": "high",
+            "sources": {
+                "official_url": "https://arcticmonkeys.com",
+                "tour_path_hints": ["/tour", "/shows"],
+                "youtube_handle": "@arcticmonkeys",
+            },
+        }]
+    }
+    seed = {"bands": [{"id": "arctic-monkeys"}]}
+
+    assert _apply_curated_source_overrides(runtime, seed) is True
+    band = runtime["bands"][0]
+    assert band["sources"]["official_url"] == "https://www.arcticmonkeys.com/pages/live"
+    assert band["sources"]["tour_path_hints"] == []
+    assert band["sources"]["youtube_handle"] == "@arcticmonkeys"
+    assert band["priority"] == "high"
