@@ -21,7 +21,7 @@ let quickEventFilter = "all";
 const FAVORITES_KEY = "radar-conciertos-favorites-v1";
 let favorites = loadFavorites();
 function loadFavorites() {
-  try { const value = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "{\\\"bands\\\":[],\\\"events\\\":[]}"); return { bands: new Set(value.bands || []), events: new Set(value.events || []) }; }
+  try { const value = JSON.parse(localStorage.getItem(FAVORITES_KEY) || '{"bands":[],"events":[]}'); return { bands: new Set(value.bands || []), events: new Set(value.events || []) }; }
   catch (_) { return { bands: new Set(), events: new Set() }; }
 }
 function saveFavorites() {
