@@ -324,6 +324,72 @@ tabButtons.forEach((btn, index) => {
   document.getElementById(id).addEventListener("input", renderEvents);
 });
 
+
+function favoriteBackupPayload() {
+  return {
+    schema_version: 1,
+    exported_at: new Date().toISOString(),
+    app: "Radar de Conciertos",
+    favorites: { bands: [...favorites.bands], events: [...favorites.events] }
+  };
+}
+function setFavoriteBackupStatus(message, isError = false) {
+  const status = document.getElementById("favorites-backup-status");
+  if (!status) return;
+  status.textContent = message;
+  status.classList.toggle("backup-error", isError);
+}
+document.getElementById("export-favorites")?.addEventListener("click", () => {
+  const payload = JSON.stringify(favoriteBackupPayload(), null, 2);
+  const blob = new Blob([payload], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `radar-favoritos-${todayIso()}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setFavoriteBackupStatus("Copia exportada. Guárdala en un lugar seguro.");
+});
+document.getElementById("import-favorites-trigger")?.addEventListener("click", () => {
+  document.getElementById("import-favorites-file")?.click();
+});
+document.getElementById("import-favorites-file")?.addEventListener("change", async (event) => {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  if (file.size > 1024 * 1024) {
+    setFavoriteBackupStatus("Archivo demasiado grande: el límite es 1 MB.", true);
+    return;
+  }
+  try {
+    const payload = JSON.parse(await file.text());
+    const source = payload && payload.favorites;
+    if (!payload || payload.schema_version !== 1 || !source || typeof source !== "object") {
+      throw new Error("Formato de copia no reconocido.");
+    }
+    const parseKeys = (value) => {
+      if (!Array.isArray(value) || value.length > 5000) throw new Error("Lista de favoritos inválida.");
+      if (value.some((item) => typeof item !== "string" || !item.trim() || item.length > 256)) {
+        throw new Error("La copia contiene identificadores no válidos.");
+      }
+      return value;
+    };
+    const bands = parseKeys(source.bands);
+    const events = parseKeys(source.events);
+    const before = favorites.bands.size + favorites.events.size;
+    bands.forEach((key) => favorites.bands.add(key));
+    events.forEach((key) => favorites.events.add(key));
+    saveFavorites();
+    renderStats(); renderEvents(); renderBands(); renderFavorites();
+    const added = favorites.bands.size + favorites.events.size - before;
+    setFavoriteBackupStatus(`Copia importada: ${added} favoritos nuevos añadidos. Los existentes se han conservado.`);
+  } catch (error) {
+    setFavoriteBackupStatus(error.message || "No se pudo leer la copia.", true);
+  }
+});
+
 document.getElementById("band-search-input").addEventListener("input", renderBands);
 document.getElementById("favorites-only")?.addEventListener("change", renderEvents);
 document.getElementById("clear-band-filters").addEventListener("click", () => {
