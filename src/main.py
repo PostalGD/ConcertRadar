@@ -447,7 +447,19 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     # application. A stale shell-level false must not silently disable the key.
     from dotenv import dotenv_values
     local_env = dotenv_values(BASE_DIR / ".env")
-    for setting in ("GEMINI_FREE_TIER_ENABLED", "GEMINI_API_KEY", "GEMINI_MODEL"):
+    # Keep all provider credentials/flags sourced consistently from the project .env.
+    # This prevents stale parent-shell values from silently disabling or redirecting
+    # configured free integrations. Secrets are never logged.
+    provider_settings = (
+        "GEMINI_FREE_TIER_ENABLED", "GEMINI_API_KEY", "GEMINI_MODEL",
+        "CLOUDFLARE_FREE_TIER_ENABLED", "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN", "GROQ_FREE_TIER_ENABLED", "GROQ_API_KEY",
+        "TAVILY_FREE_TIER_ENABLED", "TAVILY_API_KEY",
+        "SERPAPI_FREE_TIER_ENABLED", "SERPAPI_API_KEY",
+        "TINYFISH_FREE_TIER_ENABLED", "TINYFISH_API_KEY",
+        "SETLISTFM_ENABLED", "SETLISTFM_API_KEY", "YOUTUBE_API_KEY",
+    )
+    for setting in provider_settings:
         if setting in local_env and local_env[setting] is not None:
             os.environ[setting] = str(local_env[setting])
 
