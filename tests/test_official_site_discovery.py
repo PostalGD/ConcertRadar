@@ -62,3 +62,16 @@ def test_discovery_finds_localized_and_calendar_routes():
         "https://band.example/日程",
         "https://band.example/calendar",
     ]
+
+
+
+def test_arctic_monkeys_seed_uses_dedicated_live_page():
+    import json
+    from pathlib import Path
+
+    config_path = Path(__file__).resolve().parents[1] / "config" / "bands.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    band = next(item for item in config["bands"] if item["id"] == "arctic-monkeys")
+
+    assert band["sources"]["official_url"] == "https://www.arcticmonkeys.com/pages/live"
+    assert band["sources"]["tour_path_hints"] == []
