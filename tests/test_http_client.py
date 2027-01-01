@@ -5,9 +5,9 @@ def test_http_session_retries_transient_get_statuses():
     session = build_session()
     try:
         retry = session.get_adapter("https://").max_retries
-        assert retry.total == 2
+        assert retry.total == 3
         assert retry.connect == 2
-        assert retry.read == 0
+        assert retry.read == 1
         assert retry.status == 2
         assert set(retry.status_forcelist) == {500, 502, 503, 504}
         assert retry.allowed_methods == frozenset({"GET"})

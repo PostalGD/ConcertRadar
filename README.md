@@ -56,6 +56,71 @@ La consecuencia es una cobertura limitada: la detección depende principalmente 
 
 Los planes gratuitos de terceros pueden cambiar; el código no puede garantizar que un proveedor mantenga sus condiciones para siempre.
 
+## Copias de seguridad y migración del runtime
+
+Los archivos `data/runtime/bands.json`, `state.json` y `events.json` son la fuente de verdad mutable. No se guardan en Git porque el repositorio puede ser público y el estado contiene identificadores operativos y metadatos personales. Tampoco se debe usar una caché efímera de Actions como base de datos: GitHub puede expulsarla y una ejecución posterior podría arrancar sin el histórico.
+
+La utilidad `scripts/runtime_snapshot.py` crea una copia ZIP versionada con SHA-256 de cada archivo. No lee `.env`, tokens ni claves:
+
+```powershell
+python scripts/runtime_snapshot.py export "$HOME\Desktop\radar-runtime-backup.zip"
+python scripts/runtime_snapshot.py inspect "$HOME\Desktop\radar-runtime-backup.zip"
+```
+
+La restauración es una simulación por defecto y nunca sobrescribe datos existentes sin consentimiento explícito:
+
+```powershell
+python scripts/runtime_snapshot.py restore "$HOME\Desktop\radar-runtime-backup.zip"
+# Solo después de comprobar el resumen y guardar otra copia:
+python scripts/runtime_snapshot.py restore "$HOME\Desktop\radar-runtime-backup.zip" --replace --apply
+```
+
+La importación valida estructura, tamaño, rutas e integridad antes de escribir. Usa el journal recuperable de `src/persistence.py`; si se interrumpe, la siguiente ejecución completa la restauración hacia delante. Mantén siempre el ZIP fuera del repositorio y no lo compartas públicamente.
+
+### Transporte de snapshots a un repositorio privado
+
+Se incluye `scripts/runtime_store.py` para transferir el ZIP validado a un repositorio GitHub **privado separado**. El repositorio de código no debe almacenar `state.json`, `events.json`, backups ni claves. La transferencia valida el ZIP antes de subirlo y vuelve a validarlo antes de sustituir un archivo descargado.
+
+Variables de entorno:
+
+- `RADAR_RUNTIME_REPOSITORY=propietario/repositorio-privado`
+- `RADAR_RUNTIME_TOKEN=<token fine-grained con Contents: read/write solo en ese repositorio>`
+- `RADAR_RUNTIME_PATH=runtime/latest.zip` (opcional)
+
+Comandos locales (no escriben ni muestran el token):
+
+```powershell
+python scripts/runtime_store.py download "$HOME\Desktop\radar-runtime-remote.zip"
+python scripts/runtime_store.py upload "$HOME\Desktop\radar-runtime-backup.zip"
+```
+
+El primer comando no modifica el runtime actual; solo descarga y valida el ZIP. El segundo publica el snapshot como un único archivo versionado en el repositorio privado. GitHub Contents API impone límites de tamaño y serializa actualizaciones mediante SHA; los conflictos fallan de forma cerrada. No se debe ejecutar desde dos crawlers simultáneos. Antes de automatizar, añadiremos un lock distribuido y una verificación de identidad del repositorio privado.
+
+Para Actions, configura los mismos valores como secrets `RADAR_RUNTIME_REPOSITORY` y `RADAR_RUNTIME_TOKEN`; nunca los escribas en YAML ni en logs. El token debe tener acceso únicamente al repositorio de runtime, no permisos administrativos.
+
+El workflow remoto usa además un lock atómico en `runtime/.radar.lock`. Si otra ejecución ya lo creó, el crawler no arranca. El lock no caduca automáticamente: si un runner muere de forma abrupta antes de liberarlo, revisa primero en Actions que no quede ninguna ejecución activa y elimina manualmente el archivo de lock del repositorio privado antes de reintentar. No automatizamos el borrado por antigüedad para evitar que una ejecución lenta pierda su exclusión mutua.
+
+**Bootstrap inicial obligatorio:** crea el repositorio privado vacío, configura los dos secrets anteriores en el repositorio público y sube el ZIP local ya validado con:
+
+```powershell
+$env:RADAR_RUNTIME_REPOSITORY="PostalGD/ConcertRadar-runtime"
+$env:RADAR_RUNTIME_TOKEN="(configúralo en el entorno local sin pegarlo en el chat)"
+python scripts/runtime_store.py upload "$HOME\Desktop\radar-runtime-backup.zip"
+```
+
+El comando debe devolver un SHA de commit. Después puedes verificar la copia remota:
+
+```powershell
+python scripts/runtime_store.py download "$HOME\Desktop\radar-runtime-remote-check.zip"
+python scripts/runtime_snapshot.py inspect "$HOME\Desktop\radar-runtime-remote-check.zip"
+```
+
+La primera ejecución remota manual solo debe hacerse después de que esa verificación confirme los 325 eventos y 51 bandas. El workflow permanece manual; no hay cron activo.
+
+### Ejecución remota desatendida: decisión de seguridad
+
+El workflow `.github/workflows/radar.yml` sigue siendo manual. No se habilita un cron hasta que exista un almacén persistente privado y una migración inicial comprobada. Los artifacts de Actions caducan (máximo de retención finito), y las cachés son expulsables; ninguno de los dos constituye almacenamiento primario fiable. Subir `state.json` a una rama pública tampoco es aceptable. La arquitectura objetivo es: runtime persistente privado, lock de ejecución, restauración validada, checkpoint incremental, publicación pública solo de `web/data/*.json` y calendario, y alertas con secretos de Actions. La PWA nunca debe recibir el estado interno ni las credenciales.
+
 ## GitHub Actions
 
 El workflow permanece limitado a ejecución manual y no ejecuta ni publica el rastreador. No se debe activar una programación hasta diseñar una publicación remota que no exponga ni sobrescriba el estado local. La PWA servida desde GitHub Pages tampoco recibe automáticamente los artefactos locales de `web/data/`; el despliegue remoto está pendiente.
@@ -110,11 +175,13 @@ Los feeds RSS y Atom configurados, los feeds descubiertos en promotoras y los fe
 
 ## IA opcional y control de costes
 
-La extracción semántica prioriza Ollama local (GPU si está disponible), sin cuota ni coste por petición. Groq Free queda como respaldo cuando Ollama no está disponible o devuelve una respuesta inválida. `ZERO_COST_MODE = True` sigue bloqueando proveedores con riesgo de facturación, OCR cloud y transcripción. Tener otras claves en `.env` no activa esos servicios.
+La extracción semántica prioriza Ollama local (GPU si está disponible), sin cuota ni coste por petición. La cascada es: Ollama local → Gemini API Free (opt-in explícito) → Cloudflare Workers AI Free (opt-in explícito) → Groq Free. `ZERO_COST_MODE = True` bloquea proveedores con riesgo de facturación, OCR cloud y transcripción. Tener una clave en `.env` no activa por sí sola un proveedor cloud.
 
-Ollama es opcional: se configura con `OLLAMA_ENABLED=true`, `OLLAMA_BASE_URL=http://127.0.0.1:11434` y `OLLAMA_MODEL=qwen3:4b-instruct`. Radar comprueba `/api/tags` con timeout corto y cachea el resultado durante 30 segundos para no sondear localhost en cada extracción. Las peticiones de inferencia usan `/api/chat`, respuesta JSON, entrada limitada a 6.000 caracteres, salida limitada a 500 tokens y timeout de 45 segundos. Si una petición local falla, se aplica un cooldown de 60 segundos para evitar repetir esperas largas. No se reserva cuota cloud para Ollama. Si no está instalado, apagado o no responde, Radar continúa con las fuentes deterministas y Groq cuando esté disponible.
+Ollama se configura con `OLLAMA_ENABLED=true`, `OLLAMA_BASE_URL=http://127.0.0.1:11434` y `OLLAMA_MODEL`. Radar comprueba `/api/tags`, detecta los modelos ya instalados y nunca descarga modelos automáticamente. Si el modelo configurado devuelve JSON inválido, prueba `qwen3:4b-instruct` solo si ya está instalado; cuando un modelo funciona, lo prioriza durante el resto de esa ejecución. Las peticiones usan `/api/chat` con JSON Schema (array raíz), entrada limitada a 6.000 caracteres, contexto de 8.192 tokens y un reintento mayor únicamente cuando la generación se trunca. `think=false` evita que el razonamiento consuma el presupuesto sin emitir el JSON requerido. Un fallo abre un cooldown local de 60 segundos.
 
-Groq usa `openai/gpt-oss-120b` como respaldo, sin fallback a un segundo modelo ante errores o 429. No actualices al plan Developer ni configures facturación para Radar.
+Gemini usa `gemini-3.5-flash-lite` y salida JSON estructurada con un esquema adaptado a los tipos nullable admitidos por Gemini. El usuario ha confirmado que su clave pertenece al nivel gratuito, por lo que `GEMINI_FREE_TIER_ENABLED=true` queda activado en `.env.example`; basta con tener `GEMINI_API_KEY` configurada. El límite interno es de 80 peticiones/día y 4 segundos entre solicitudes; Google aplica además sus propias cuotas y elegibilidad. Si la clave deja de pertenecer al nivel gratuito, desactiva la flag. Cloudflare y Groq siguen sujetos a sus opt-ins y límites internos.
+
+Groq usa `openai/gpt-oss-120b` como último respaldo. No actualices a planes de pago ni configures facturación para Radar.
 
 
 ### Límites internos de Groq Free
@@ -126,7 +193,7 @@ Los límites internos reducen el riesgo de alcanzar las cuotas de Groq, pero no 
 
 ### Descubrimiento internacional mediante Google News
 
-Cuando Ollama local está disponible, cada banda consulta una edición regional de Google News en cada ciclo RSS. La edición rota diariamente entre Estados Unidos, Reino Unido, España, Alemania, Francia, Japón y Corea del Sur; la rotación es determinista por banda y día, por lo que cubre los siete mercados en una semana sin multiplicar por siete las peticiones de cada pasada. Se incluyen términos de conciertos en varios idiomas. Las fechas del artículo no se consideran fechas de concierto: la IA debe extraer una fecha explícita del anuncio y el validador rechaza eventos incompletos.
+Cuando hay un proveedor de extracción disponible, cada banda consulta una edición regional de Google News en su ciclo RSS normal. La edición rota entre Estados Unidos, Reino Unido, España, Alemania, Francia, Japón y Corea del Sur. Las bandas sin ningún evento persistido reciben además una búsqueda ampliada independiente cada 72 horas: tres mercados por pasada y alias del artista (máximo cuatro términos), sin repetir búsquedas en cada ejecución. Se incluyen términos de conciertos en varios idiomas. Las fechas del artículo no se consideran fechas de concierto: la IA debe extraer una fecha explícita del anuncio y el validador rechaza eventos incompletos.
 
 
 ### YouTube público sin API key
@@ -169,3 +236,21 @@ En la primera ejecución tras actualizar, si `data/runtime/bands.json` no existe
 ## Diagnóstico de fuentes
 
 Cada ejecución registra por artista y conector el estado de la última consulta, su hora, duración, número de eventos coincidentes y error si lo hubo. La PWA muestra las últimas 20 consultas en la pestaña Cuotas y distingue estados completados, parciales y errores. Los escaneos parciales conservan la fecha del último éxito completo. `completed` significa que el conector terminó sin fallos de endpoint conocidos; `partial` indica que una o más URLs configuradas fallaron y se reintentará; `error` indica una excepción no controlada por el conector. `events_found: 0` significa que no encontró anuncios coincidentes, no que la banda no tenga conciertos. Los conectores que manejan internamente fallos transitorios pueden devolver una lista vacía y mantener el estado como completado; por eso el diagnóstico no equivale a una verificación externa de disponibilidad.
+
+
+## PWA móvil: instalación y modo sin conexión
+
+La interfaz de `web/` es una PWA estática. En Android, abre la URL publicada desde Chrome y utiliza el botón **Instalar app** cuando el navegador emita `beforeinstallprompt`; la disponibilidad depende de los criterios de instalación del navegador. Si el botón no aparece, usa el menú de Chrome → **Instalar aplicación** o **Añadir a pantalla de inicio**.
+
+En iOS/iPadOS, Safari no expone el mismo evento de instalación: abre la web en Safari, pulsa Compartir y selecciona **Añadir a pantalla de inicio**.
+
+El service worker guarda la carcasa de la PWA y conserva la última respuesta correcta de `events.json`, `bands.json` y `status.json`. Si no hay conexión, la aplicación puede mostrar esos últimos datos guardados; no rastrea conciertos ni actualiza datos sin conexión. El indicador **Sin conexión** informa del estado de red del dispositivo, no garantiza que el servidor esté disponible cuando aparece **En línea**.
+
+Los favoritos se guardan en el almacenamiento local del navegador/dispositivo. No se sincronizan entre móviles ni se incorporan a los snapshots del rastreador.
+
+
+### Copias de seguridad de favoritos
+
+La pestaña **★ Favoritos** permite exportar artistas y conciertos guardados a un JSON versionado (`schema_version: 1`). La importación valida el formato, limita el archivo a 1 MB y cada lista a 5.000 identificadores, y realiza una unión aditiva: nunca elimina los favoritos que ya existían en el dispositivo. Guarda el archivo exportado fuera del almacenamiento del navegador si quieres conservarlo al cambiar de móvil o borrar los datos de la PWA.
+
+El respaldo solo contiene identificadores de favoritos; no incluye datos privados, credenciales, estado del crawler ni el histórico completo de conciertos.

@@ -19,7 +19,7 @@ from src.ai_router import FreeAIRouter
 from src.quota_manager import QuotaManager
 from src.utils import (
     USER_AGENT,
-    check_robots_txt,
+    check_robots_txt_status as check_robots_txt,
     compute_hash,
     has_tour_keywords,
     is_excluded,
@@ -29,6 +29,14 @@ from src.utils import (
     utc_now_iso,
 )
 
+
+
+def _robots_status(url: str) -> str:
+    """Normalize tri-state robots results while retaining legacy bool monkeypatch support."""
+    result = check_robots_txt(url)
+    if isinstance(result, bool):
+        return "allowed" if result else "blocked"
+    return result if result in {"allowed", "blocked", "unavailable"} else "unavailable"
 
 def _band_matches_text(band: dict, text: str) -> bool:
     if is_excluded(text, band.get("exclude_keywords")):
@@ -218,6 +226,7 @@ def check_promoters_and_festivals(
         return []
 
     collected: list[dict[str, Any]] = []
+    blocked_urls: list[str] = []
     state["_promoters_scan_incomplete"] = False
 
     total_promoters = len(promoters)
@@ -305,7 +314,12 @@ def check_promoters_and_festivals(
                 promoter_successful = False
 
         # 2. Si tiene web oficial configurada, revisar respetando robots.txt + hash
-        if site_url and check_robots_txt(site_url):
+        site_robots_status = _robots_status(site_url) if site_url else None
+        if site_robots_status == "blocked":
+            blocked_urls.append(site_url)
+        elif site_robots_status == "unavailable":
+            promoter_successful = False
+        if site_url and site_robots_status == "allowed":
             try:
                 resp = request_get(site_url, headers={"User-Agent": USER_AGENT}, timeout=15)
                 if resp.status_code != 200:
@@ -316,7 +330,12 @@ def check_promoters_and_festivals(
                     # Keep feed URLs in state so the same feed is not fetched twice per run.
                     discovered_feeds = _discover_feed_urls(resp.text, site_url)
                     for discovered_url in discovered_feeds:
-                        if not check_robots_txt(discovered_url):
+                        feed_robots_status = _robots_status(discovered_url)
+                        if feed_robots_status == "blocked":
+                            blocked_urls.append(discovered_url)
+                            continue
+                        if feed_robots_status == "unavailable":
+                            promoter_successful = False
                             continue
                         try:
                             feed = parse_feed_url(discovered_url)
@@ -431,4 +450,5 @@ def check_promoters_and_festivals(
                 flush=True,
             )
 
+    state["_promoters_scan_blocked_urls"] = blocked_urls
     return collected

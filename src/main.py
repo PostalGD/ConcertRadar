@@ -14,6 +14,7 @@ Orquestador principal de Radar de Conciertos:
 from __future__ import annotations
 
 import argparse
+import os
 from datetime import datetime, timedelta, timezone
 import json
 import time
@@ -72,6 +73,71 @@ def load_json(path: Path, default: dict) -> dict:
         return default
     with path.open("r", encoding="utf-8") as f:
         return json.load(f)
+
+def _merge_seed_venues(runtime_cfg: dict, seed_cfg: dict) -> bool:
+    """Add curated seed venues without replacing user-managed venue records."""
+    runtime_venues = runtime_cfg.setdefault("venues", [])
+    known_ids = {
+        str(venue.get("id")) for venue in runtime_venues
+        if isinstance(venue, dict) and venue.get("id")
+    }
+    added = [
+        dict(venue) for venue in (seed_cfg.get("venues") or [])
+        if isinstance(venue, dict) and venue.get("id")
+        and str(venue["id"]) not in known_ids
+    ]
+    runtime_venues.extend(added)
+    return bool(added)
+
+
+def _merge_seed_promoters(runtime_cfg: dict, seed_cfg: dict) -> bool:
+    """Add newly curated promoter/agenda sources without overwriting user edits."""
+    runtime_promoters = runtime_cfg.setdefault("promoters_and_festivals", [])
+    known_ids = {
+        str(item.get("id")) for item in runtime_promoters
+        if isinstance(item, dict) and item.get("id")
+    }
+    added = [
+        dict(item) for item in (seed_cfg.get("promoters_and_festivals") or [])
+        if isinstance(item, dict) and item.get("id")
+        and str(item["id"]) not in known_ids
+    ]
+    runtime_promoters.extend(added)
+    return bool(added)
+
+
+
+def _apply_curated_source_overrides(runtime_cfg: dict, seed_cfg: dict) -> bool:
+    """Apply explicitly curated official-source corrections without replacing user settings."""
+    overrides = {
+        "arctic-monkeys": {
+            "official_url": "https://www.arcticmonkeys.com/pages/live",
+            "tour_path_hints": [],
+        },
+    }
+    changed = False
+    runtime_bands = {
+        str(band.get("id")): band
+        for band in (runtime_cfg.get("bands") or [])
+        if isinstance(band, dict) and band.get("id")
+    }
+    seed_ids = {
+        str(band.get("id"))
+        for band in (seed_cfg.get("bands") or [])
+        if isinstance(band, dict) and band.get("id")
+    }
+    source_changed_ids = set()
+    for band_id, source_values in overrides.items():
+        band = runtime_bands.get(band_id)
+        if band is None or band_id not in seed_ids:
+            continue
+        sources = band.setdefault("sources", {})
+        for key, value in source_values.items():
+            if sources.get(key) != value:
+                sources[key] = value
+                source_changed_ids.add(band_id)
+                changed = True
+    return changed, source_changed_ids
 
 
 def save_json(path: Path, data: dict) -> None:
@@ -137,6 +203,7 @@ def _save_runtime_snapshot(
             "quotas": quota.get_summary(),
             "tour_history": state.get("tour_history", {}),
             "source_health": state.get("source_health", {}),
+            "ai_diagnostics": state.get("ai_diagnostics", {}),
         }),
     }
     if bands_modified:
@@ -231,8 +298,28 @@ def _deliver_pending_notifications(
 
 
 def _source_is_due(quota: QuotaManager, entity_id: str, source: str, interval_hours: int, force: bool) -> bool:
-    """Return whether a source should run, optionally bypassing its cooldown."""
-    return force or quota.is_due_for_check(entity_id, source, interval_hours)
+    """Apply the normal source cadence plus exponential backoff after failed scans."""
+    if force:
+        return True
+    if not quota.is_due_for_check(entity_id, source, interval_hours):
+        return False
+
+    record = (
+        (quota.state.get("source_health") or {})
+        .get(entity_id, {})
+        .get(source, {})
+    )
+    if not isinstance(record, dict) or record.get("status") not in {"error", "partial"}:
+        return True
+    try:
+        failures = max(1, int(record.get("failure_count", 1)))
+        last_attempt = datetime.fromisoformat(str(record["last_attempt_at"]).replace("Z", "+00:00"))
+        if last_attempt.tzinfo is None:
+            last_attempt = last_attempt.replace(tzinfo=timezone.utc)
+    except (KeyError, TypeError, ValueError):
+        return True
+    delay_minutes = min(15 * (2 ** min(failures - 1, 5)), 6 * 60)
+    return datetime.now(timezone.utc) >= last_attempt + timedelta(minutes=delay_minutes)
 
 
 def _run_source(
@@ -241,7 +328,14 @@ def _run_source(
 ) -> list[dict]:
     """Run a connector and persist an honest health record for this attempt."""
     started = time.perf_counter()
-    attempted_at = utc_now_iso()
+    attempted_at = datetime.now(timezone.utc).isoformat()
+    previous_check = None
+    if state is not None and entity_id and source_id:
+        previous_check = (
+            (state.get("last_checked") or {})
+            .get(entity_id, {})
+            .get(source_id)
+        )
     if progress:
         print(f"  -> {label}: consultando...", flush=True)
     try:
@@ -250,8 +344,14 @@ def _run_source(
         elapsed = time.perf_counter() - started
         if state is not None and entity_id and source_id:
             record = state.setdefault("source_health", {}).setdefault(entity_id, {}).setdefault(source_id, {})
+            try:
+                previous_failures = max(0, int(record.get("failure_count", 0) or 0))
+            except (TypeError, ValueError):
+                previous_failures = 0
+            failures = previous_failures + 1
             record.update({
                 "status": "error", "last_attempt_at": attempted_at,
+                "failure_count": failures,
                 "last_error": f"{type(exc).__name__}: {str(exc)[:240]}",
                 "duration_seconds": round(elapsed, 2),
             })
@@ -265,13 +365,53 @@ def _run_source(
 
     elapsed = time.perf_counter() - started
     incomplete_key = f"_{source_id}_scan_incomplete" if source_id else None
-    partial = bool(state.get(incomplete_key)) if state is not None and incomplete_key else False
+    blocked_key = f"_{source_id}_scan_blocked_urls" if source_id else None
+    incomplete = bool(state.get(incomplete_key)) if state is not None and incomplete_key else False
+    blocked_urls = state.get(blocked_key) or [] if state is not None and blocked_key else []
+    partial = incomplete or bool(blocked_urls)
     if state is not None and entity_id and source_id:
+        # A stale pre-existing cadence marker is not proof that this attempt
+        # completed. Connectors with explicit acknowledgement must refresh it.
+        acknowledgement_required = {
+            "official_site", "ical", "youtube_rss", "rss_discovery", "bluesky",
+            "youtube", "ticketmaster", "tavily", "serpapi", "tinysearch", "setlistfm",
+        }
+        current_check = (
+            (state.get("last_checked") or {})
+            .get(entity_id, {})
+            .get(source_id)
+        )
+        if (
+            not partial
+            and source_id in acknowledgement_required
+            and previous_check is not None
+            and current_check == previous_check
+        ):
+            partial = True
+
         record = state.setdefault("source_health", {}).setdefault(entity_id, {}).setdefault(source_id, {})
+        try:
+            failures = max(0, int(record.get("failure_count", 0) or 0))
+        except (TypeError, ValueError):
+            failures = 0
+        if partial:
+            failures += 1
+        else:
+            failures = 0
         record.update({
             "status": "partial" if partial else "completed",
             "last_attempt_at": attempted_at,
-            "last_error": "One or more configured endpoints failed; retry pending." if partial else None,
+            "failure_count": failures,
+            "last_error": (
+                "One or more configured endpoints failed; retry pending."
+                if incomplete else (
+                    f"robots.txt blocked {len(blocked_urls)} configured URL(s)."
+                    if blocked_urls else (
+                        "Connector did not acknowledge a complete scan; retry pending."
+                        if partial else None
+                    )
+                )
+            ),
             "events_found": len(events), "duration_seconds": round(elapsed, 2),
         })
         if not partial:
@@ -319,6 +459,25 @@ def _checkpoint_runtime_snapshot(
 def run_radar(force: bool = False, notify: bool = True, progress: bool = False) -> dict:
     """Ejecuta una pasada completa; force ignora cadencias y notify controla alertas."""
     load_dotenv(BASE_DIR / ".env")
+    # Gemini's explicit project .env setting must be authoritative for this local
+    # application. A stale shell-level false must not silently disable the key.
+    from dotenv import dotenv_values
+    local_env = dotenv_values(BASE_DIR / ".env")
+    # Keep all provider credentials/flags sourced consistently from the project .env.
+    # This prevents stale parent-shell values from silently disabling or redirecting
+    # configured free integrations. Secrets are never logged.
+    provider_settings = (
+        "GEMINI_FREE_TIER_ENABLED", "GEMINI_API_KEY", "GEMINI_MODEL",
+        "CLOUDFLARE_FREE_TIER_ENABLED", "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN", "GROQ_FREE_TIER_ENABLED", "GROQ_API_KEY",
+        "TAVILY_FREE_TIER_ENABLED", "TAVILY_API_KEY",
+        "SERPAPI_FREE_TIER_ENABLED", "SERPAPI_API_KEY",
+        "TINYFISH_FREE_TIER_ENABLED", "TINYFISH_API_KEY",
+        "SETLISTFM_ENABLED", "SETLISTFM_API_KEY", "YOUTUBE_API_KEY",
+    )
+    for setting in provider_settings:
+        if setting in local_env and local_env[setting] is not None:
+            os.environ[setting] = str(local_env[setting])
 
     # Recover an interrupted multi-file publication before loading any snapshot.
     RUNTIME_DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -330,7 +489,17 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
         seed = load_json(BANDS_SEED_PATH, {"defaults": {}, "bands": []})
         save_json(BANDS_PATH, seed)
     bands_cfg = load_json(BANDS_PATH, {"defaults": {}, "bands": []})
+    seed_cfg = load_json(BANDS_SEED_PATH, {"defaults": {}, "bands": [], "venues": []})
+    # Merge only new venue IDs; preserve all personal runtime configuration.
+    bands_modified = _merge_seed_venues(bands_cfg, seed_cfg)
+    bands_modified = _merge_seed_promoters(bands_cfg, seed_cfg) or bands_modified
+    source_overrides_changed, changed_source_band_ids = _apply_curated_source_overrides(bands_cfg, seed_cfg)
+    bands_modified = source_overrides_changed or bands_modified
     state = load_json(STATE_PATH, {})
+    # A changed official URL invalidates only that source's old cadence marker.
+    # This forces the new page to be fetched once without disturbing other sources.
+    for changed_band_id in changed_source_band_ids:
+        (state.setdefault("last_checked", {}).setdefault(changed_band_id, {})).pop("official_site", None)
     events_data = load_json(EVENTS_PATH, {"schema_version": "1.0", "updated_at": None, "events": []})
 
     defaults = bands_cfg.get("defaults") or {}
@@ -340,11 +509,12 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     # 1. Procesar comandos de Telegram desde Android
     if progress:
         print("[1/5] Procesando comandos y preparando bandas...", flush=True)
-    bands_modified = process_telegram_commands(bands_cfg, state, quota, events_data)
+    bands_modified = process_telegram_commands(bands_cfg, state, quota, events_data) or bands_modified
 
     collected_events: list[dict] = []
     bands = [b for b in bands_cfg.get("bands", []) if b.get("active", True)]
     run_started = time.perf_counter()
+    run_started_at = datetime.now(timezone.utc)
     checkpoint_new_events = 0
     checkpoint_rejections: dict[str, int] = {}
 
@@ -355,6 +525,14 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             print(f"[2/5] Banda {index}/{len(bands)}: {band.get('name', band_id)}", flush=True)
         watch_regions = resolve_band_regions(band, defaults)
         interval_h = resolve_band_interval_hours(band, defaults)
+        band_sources = band.get("sources") or {}
+        # A band with no persisted events gets a wider, still bounded Google News
+        # scan. Existing successful bands retain the cheaper single-market cadence.
+        has_persisted_events = any(
+            event.get("band_id") == band_id
+            for event in (events_data.get("events") or [])
+            if isinstance(event, dict)
+        )
 
         # Resolver MusicBrainz MBID una sola vez si falta
         ext_ids = band.setdefault("external_ids", {})
@@ -372,23 +550,70 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
                 bands_modified = True
 
         # --- Fuentes de refresco rapido (segun prioridad: 8h / 24h / 48h) ---
-        if _source_is_due(quota, band_id, "official_site", interval_h, force):
+        # Las marcas last_checked heredadas no incluyen evidencia de ejecucion.
+        # Si hay URL oficial pero falta source_health, hacemos una primera pasada
+        # instrumentada; despues vuelve a aplicarse la cadencia normal.
+        official_url = band_sources.get("official_url")
+        official_health = (state.get("source_health") or {}).get(band_id, {}).get("official_site")
+        official_needs_audited_scan = bool(official_url) and not isinstance(official_health, dict)
+        if official_needs_audited_scan or _source_is_due(quota, band_id, "official_site", interval_h, force):
             collected_events.extend(_run_source(
                 "Web oficial",
                 lambda: check_official_site(band, watch_regions, state, quota, ai_router),
                 progress, state, band_id, "official_site",
             ))
             state.pop("_official_site_scan_incomplete", None)
+            state.pop("_official_site_scan_blocked_urls", None)
 
-        if _source_is_due(quota, band_id, "rss", interval_h, force):
+        rss_has_configured_feeds = bool(band_sources.get("google_alerts_rss") or band_sources.get("rss_feeds"))
+        if not has_persisted_events and ai_router.text_extraction_available:
+            # Zero-result bands get a separate 72h discovery cadence, independent
+            # from the ordinary RSS marker. This ensures they are not starved just
+            # because a narrow single-market scan ran recently.
+            if _source_is_due(quota, band_id, "rss_discovery", 72, force):
+                def _run_zero_result_rss_discovery():
+                    discovered = fetch_rss_events(
+                        band, watch_regions, state, quota, ai_router,
+                        discovery_mode=True,
+                    )
+                    quota.mark_checked(band_id, "rss_discovery")
+                    return discovered
+
+                collected_events.extend(_run_source(
+                    "RSS discovery ampliado",
+                    _run_zero_result_rss_discovery,
+                    progress, state, band_id, "rss_discovery",
+                ))
+        elif (rss_has_configured_feeds or ai_router.text_extraction_available) and _source_is_due(quota, band_id, "rss", interval_h, force):
             collected_events.extend(_run_source(
                 "RSS/Atom",
                 lambda: fetch_rss_events(band, watch_regions, state, quota, ai_router),
                 progress, state, band_id, "rss",
             ))
 
+        # A previous successful discovery must not make a band permanently
+        # invisible to broader searches. Bands with persisted history receive
+        # an alias/multi-market refresh weekly; zero-history bands keep the
+        # faster 72-hour discovery cadence above.
+        if has_persisted_events and ai_router.text_extraction_available and _source_is_due(
+            quota, band_id, "rss_discovery_refresh", 168, force
+        ):
+            def _run_historical_band_discovery():
+                discovered = fetch_rss_events(
+                    band, watch_regions, state, quota, ai_router,
+                    discovery_mode=True,
+                )
+                quota.mark_checked(band_id, "rss_discovery_refresh")
+                return discovered
+
+            collected_events.extend(_run_source(
+                "RSS discovery histórico",
+                _run_historical_band_discovery,
+                progress, state, band_id, "rss_discovery_refresh",
+            ))
+
         # Explicitly configured iCalendar calendars are free and parsed locally.
-        if _source_is_due(quota, band_id, "ical", interval_h, force):
+        if band_sources.get("ical_feeds") and _source_is_due(quota, band_id, "ical", interval_h, force):
             collected_events.extend(_run_source(
                 "iCalendar",
                 lambda: fetch_ical_events(band, watch_regions, state, quota),
@@ -396,24 +621,76 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             ))
 
         # Public YouTube Atom feeds require no API key or Data API quota.
-        if _source_is_due(quota, band_id, "youtube_rss", interval_h, force):
+        if ai_router.text_extraction_available and (band_sources.get("youtube_channel_id") or band_sources.get("youtube_handle")) and _source_is_due(quota, band_id, "youtube_rss", interval_h, force):
             collected_events.extend(_run_source(
                 "YouTube RSS",
                 lambda: fetch_youtube_rss_events(band, watch_regions, state, quota, ai_router),
                 progress, state, band_id, "youtube_rss",
             ))
 
-        if _source_is_due(quota, band_id, "bluesky", interval_h, force):
+        if ai_router.text_extraction_available and band_sources.get("bluesky_handle") and _source_is_due(quota, band_id, "bluesky", interval_h, force):
             collected_events.extend(_run_source(
                 "Bluesky",
                 lambda: fetch_bluesky_events(band, watch_regions, state, quota, ai_router),
                 progress, state, band_id, "bluesky",
             ))
 
-        # --- Fuentes diarias / cada 24-48h (busqueda web gratuita) ---
-        web_interval = max(24, interval_h)
-        # Search vendors and metered APIs are disabled to guarantee 0 EUR.
-        # Historical Setlist.fm enrichment is also disabled: API terms/limits may change.
+        # Optional official APIs with published no-cost quotas. They remain
+        # dormant until the user supplies their keys; hard local limits apply.
+        if ai_router.text_extraction_available and os.getenv("YOUTUBE_API_KEY") and (band_sources.get("youtube_channel_id") or band_sources.get("youtube_handle")) and _source_is_due(quota, band_id, "youtube", interval_h, force):
+            collected_events.extend(_run_source(
+                "YouTube Data API",
+                lambda: fetch_youtube_events(band, watch_regions, state, quota, ai_router),
+                progress, state, band_id, "youtube",
+            ))
+
+        # Ticketmaster remains deliberately disabled: account/API access was not available.
+        
+        # TinyFish TinySearch is opt-in and runs at most weekly per band.
+        if (
+            os.getenv("TINYFISH_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+            and os.getenv("TINYFISH_API_KEY")
+            and _source_is_due(quota, band_id, "tinysearch", 168, force)
+        ):
+            collected_events.extend(_run_source(
+                "TinyFish TinySearch",
+                lambda: fetch_tinysearch_events(band, watch_regions, quota, ai_router),
+                progress, state, band_id, "tinysearch",
+            ))
+
+        # Setlist.fm enriches historical tour context; it never creates upcoming events.
+        if (
+            os.getenv("SETLISTFM_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+            and os.getenv("SETLISTFM_API_KEY")
+            and _source_is_due(quota, band_id, "setlistfm", 168, force)
+        ):
+            ext_ids = band.get("external_ids") or {}
+            if ext_ids.get("musicbrainz_mbid") or ext_ids.get("setlistfm_mbid"):
+                _run_source(
+                    "Setlist.fm histórico",
+                    lambda: (enrich_setlistfm_history(band, state, quota), [])[1],
+                    progress, state, band_id, "setlistfm",
+                )
+
+        # --- Búsqueda web de refuerzo, con cuotas gratuitas y cadencia semanal ---
+        # Tavily Free: 1.000 créditos/mes sin tarjeta; activación explícita.
+        if ai_router.text_extraction_available and os.getenv("TAVILY_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"} and os.getenv("TAVILY_API_KEY") and _source_is_due(quota, band_id, "tavily", 168, force):
+            collected_events.extend(_run_source(
+                "Tavily Free",
+                lambda: fetch_tavily_events(band, watch_regions, quota, ai_router),
+                progress, state, band_id, "tavily",
+            ))
+
+        # SerpApi Free: verify the account is actually on the $0 plan before searching.
+        if ai_router.text_extraction_available and os.getenv("SERPAPI_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"} and os.getenv("SERPAPI_API_KEY") and _source_is_due(quota, band_id, "serpapi", 168, force):
+            collected_events.extend(_run_source(
+                "SerpApi Free",
+                lambda: fetch_serpapi_events(band, watch_regions, quota, ai_router),
+                progress, state, band_id, "serpapi",
+            ))
+
+        # JamBase/TinyFish/Setlist.fm remain disabled until their current free-tier
+        # terms, endpoints and historical-event mapping have been verified.
 
         # Commit each completed band independently. If a later source hangs or the
         # process is interrupted, earlier events, hashes and cadence markers survive.
@@ -436,6 +713,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             progress, state, "global", "promoters",
         ))
         promoter_scan_incomplete = bool(state.pop("_promoters_scan_incomplete", False))
+        state.pop("_promoters_scan_blocked_urls", None)
         if not promoter_scan_incomplete:
             quota.mark_checked("global_promoters", "promoter_check")
         elif progress:
@@ -448,10 +726,11 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
             print(f"[3b/5] Salas y agendas ({venue_count} configuradas)...", flush=True)
         collected_events.extend(_run_source(
             "Salas/agendas",
-            lambda: check_venues(bands_cfg, state, quota, progress=progress),
+            lambda: check_venues(bands_cfg, state, quota, ai_router=ai_router, progress=progress),
             progress, state, "global", "venues",
         ))
         state.pop("_venues_scan_incomplete", None)
+        state.pop("_venues_scan_blocked_urls", None)
 
     # Checkpoint global sources too, so completed promoter/venue work survives
     # even if a future post-processing or notification step fails.
@@ -491,16 +770,41 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
 
     if progress:
         elapsed = time.perf_counter() - run_started
-        print(f"Rastreo terminado en {elapsed / 60:.1f} min. {len(newly_added)} nuevos; {len(merged_events)} totales.", flush=True)
+        print(f"Rastreo terminado en {elapsed / 60:.1f} min. {checkpoint_new_events + len(newly_added)} nuevos; {len(merged_events)} totales.", flush=True)
+
+    source_outcomes = {"completed": 0, "partial": 0, "error": 0}
+    sources_attempted = 0
+    for entity_sources in (state.get("source_health") or {}).values():
+        if not isinstance(entity_sources, dict):
+            continue
+        for record in entity_sources.values():
+            if not isinstance(record, dict):
+                continue
+            attempted_at = str(record.get("last_attempt_at") or "")
+            try:
+                attempted_at_dt = datetime.fromisoformat(attempted_at.replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if attempted_at_dt < run_started_at:
+                continue
+            sources_attempted += 1
+            status = record.get("status")
+            if status in source_outcomes:
+                source_outcomes[status] += 1
 
     return {
+        # Kept for compatibility; this counts active bands iterated, not source calls.
         "bands_checked": len(bands),
+        "bands_considered": len(bands),
+        "sources_attempted": sources_attempted,
+        "source_outcomes": source_outcomes,
         "new_events": checkpoint_new_events + len(newly_added),
         "rejected_events": sum(rejected_events.values()),
         "rejection_reasons": rejected_events,
         "total_events": len(merged_events),
         "alerts_sent": sent_count,
         "quotas": quota.get_summary(),
+        "ai_diagnostics": ai_router.get_diagnostics(),
     }
 
 

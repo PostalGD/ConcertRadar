@@ -26,12 +26,31 @@ jobs:
       - name: Instalar dependencias
         run: pip install -r requirements.txt
 
-      - name: Ejecutar Radar de Conciertos
+      - name: Ejecutar ciclo remoto con lock y persistencia privada
         env:
+          RADAR_RUNTIME_REPOSITORY: ${{ secrets.RADAR_RUNTIME_REPOSITORY }}
+          RADAR_RUNTIME_TOKEN: ${{ secrets.RADAR_RUNTIME_TOKEN }}
+          RADAR_RUNTIME_PATH: runtime/latest.zip
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python -m src.main
-
-      - name: Publicar resumen de ejecución
-        run: echo "Ejecución completada. Los datos runtime no se escriben en la rama Git."
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          TAVILY_FREE_TIER_ENABLED: ${{ vars.TAVILY_FREE_TIER_ENABLED }}
+          SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
+          SERPAPI_FREE_TIER_ENABLED: ${{ vars.SERPAPI_FREE_TIER_ENABLED }}
+          TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
+          TINYFISH_FREE_TIER_ENABLED: ${{ vars.TINYFISH_FREE_TIER_ENABLED }}
+          SETLISTFM_API_KEY: ${{ secrets.SETLISTFM_API_KEY }}
+          SETLISTFM_ENABLED: ${{ vars.SETLISTFM_ENABLED }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_TIER_ENABLED: ${{ vars.GEMINI_FREE_TIER_ENABLED }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_FREE_TIER_ENABLED: ${{ vars.CLOUDFLARE_FREE_TIER_ENABLED }}
+          OLLAMA_ENABLED: "false"
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_TO_EMAIL: ${{ secrets.RESEND_TO_EMAIL }}
+        run: python scripts/runtime_remote_run.py
 

@@ -1,0 +1,48 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - hardening/persistence-tests
+      - "fix/**"
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      # GitHub serves this repository using SHA-256 object IDs. Configure
+      # git init before actions/checkout creates its temporary repository.
+      - name: Configure Git object format
+        run: git config --global init.defaultObjectFormat sha256
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Resolve the source branch ref instead of the transient event SHA.
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run test suite
+        run: python -m pytest -q
+
+      - name: Set up Node.js for PWA syntax checks
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check PWA JavaScript syntax
+        run: |
+          node --check web/app.js
+          node --check web/sw.js

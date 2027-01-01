@@ -133,3 +133,24 @@ def test_validate_events_returns_rejection_counts_and_keeps_valid_records():
 
     assert len(accepted) == 1
     assert rejected == {"invalid_date_format": 1}
+
+
+def test_validate_event_preserves_historical_official_site_concerts():
+    event = base_event()
+    event["date_local"] = "2020-11-05"
+    event["source_type"] = "official_site"
+
+    normalized, reason = validate_event(event)
+
+    assert reason is None
+    assert normalized["date_local"] == "2020-11-05"
+
+
+def test_validate_event_normalizes_legacy_sp_country_alias_to_spain():
+    event = base_event()
+    event["country_code"] = "SP"
+
+    normalized, reason = validate_event(event)
+
+    assert reason is None
+    assert normalized["country_code"] == "ES"

@@ -1,6 +1,88 @@
 {
   "schema_version": "1.0",
-  "venues": [],
+  "venues": [
+    {
+      "id": "sala-apolo-barcelona",
+      "name": "Sala Apolo",
+      "country": "ES",
+      "city": "Barcelona",
+      "type": "venue",
+      "url": "https://www.sala-apolo.com/es/agenda",
+      "rss_url": null
+    },
+    {
+      "id": "roundhouse-london",
+      "name": "Roundhouse",
+      "country": "GB",
+      "city": "London",
+      "type": "venue",
+      "url": "https://www.roundhouse.org.uk/whats-on/",
+      "rss_url": null
+    },
+    {
+      "id": "tokyo-dome",
+      "name": "Tokyo Dome",
+      "country": "JP",
+      "city": "Tokyo",
+      "type": "venue",
+      "url": "https://www.tokyo-dome.co.jp/en/dome/event",
+      "rss_url": null
+    },
+    {
+      "id": "so36-berlin",
+      "name": "SO36",
+      "country": "DE",
+      "city": "Berlin",
+      "type": "venue",
+      "url": "https://www.so36.com/tickets",
+      "rss_url": null
+    },
+    {
+      "id": "razzmatazz-barcelona",
+      "name": "Sala Razzmatazz",
+      "country": "ES",
+      "city": "Barcelona",
+      "type": "venue",
+      "url": "https://www.salarazzmatazz.com/ca/agenda/concerts/",
+      "rss_url": null
+    },
+    {
+      "id": "the-o2-london",
+      "name": "The O2",
+      "country": "GB",
+      "city": "London",
+      "type": "venue",
+      "url": "https://www.theo2.co.uk/events/venue/the-o2-arena/59",
+      "rss_url": null
+    },
+    {
+      "id": "ovo-arena-wembley",
+      "name": "OVO Arena Wembley",
+      "country": "GB",
+      "city": "London",
+      "type": "venue",
+      "url": "https://www.ovoarena.co.uk/",
+      "rss_url": null
+    },
+    {
+      "id": "olympia-paris",
+      "name": "L'Olympia",
+      "country": "FR",
+      "city": "Paris",
+      "type": "venue",
+      "url": "https://www.olympiahall.com/en/",
+      "rss_url": null
+    },
+    {
+      "id": "zepp-shinjuku",
+      "name": "Zepp Shinjuku (TOKYO)",
+      "country": "JP",
+      "city": "Tokyo",
+      "type": "venue",
+      "url": "https://www.zepp.co.jp/hall/shinjuku/schedule/",
+      "rss_url": null
+    }
+  ],
   "defaults": {
     "watch_regions": [
       "GLOBAL"
@@ -140,6 +222,78 @@
       "country": "JP",
       "type": "festival",
       "url": "https://summersonic.com/",
+      "rss_url": null
+    },
+    {
+      "id": "doctor-music",
+      "name": "Doctor Music",
+      "country": "ES",
+      "type": "promoter",
+      "url": "https://www.doctormusic.com/",
+      "rss_url": null
+    },
+    {
+      "id": "vivo-concerti",
+      "name": "Vivo Concerti",
+      "country": "IT",
+      "type": "promoter",
+      "url": "https://www.vivoconcerti.com/",
+      "rss_url": null
+    },
+    {
+      "id": "eventim-live-asia",
+      "name": "EVENTIM LIVE ASIA",
+      "country": "SG",
+      "type": "promoter",
+      "url": "https://eventimliveasia.com/",
+      "rss_url": null
+    },
+    {
+      "id": "ocesa-mexico",
+      "name": "OCESA",
+      "country": "MX",
+      "type": "promoter",
+      "url": "https://www.ocesa.com.mx/",
+      "rss_url": null
+    },
+    {
+      "id": "2giras",
+      "name": "2GIRAS",
+      "country": "ES",
+      "type": "promoter",
+      "url": "https://www.2giras.es/",
+      "rss_url": null
+    },
+    {
+      "id": "united-live",
+      "name": "United Live",
+      "country": "ES",
+      "type": "promoter",
+      "url": "https://www.unitedlive.es/en",
+      "rss_url": null
+    },
+    {
+      "id": "gotobeat",
+      "name": "Gotobeat",
+      "country": "GB",
+      "type": "promoter",
+      "url": "https://gotobeat.com/",
+      "rss_url": null
+    },
+    {
+      "id": "raku-events",
+      "name": "Raku Events",
+      "country": "GB",
+      "type": "promoter",
+      "url": "https://raku.events/",
+      "rss_url": null
+    },
+    {
+      "id": "noche-de-rock-agenda",
+      "name": "Noche de Rock Agenda",
+      "country": "ES",
+      "type": "agenda",
+      "url": "https://www.nochederock.com/agenda/",
       "rss_url": null
     }
   ],
@@ -577,13 +731,8 @@
       ],
       "check_interval_hours": null,
       "sources": {
-        "official_url": "https://arcticmonkeys.com",
-        "tour_path_hints": [
-          "/tour",
-          "/shows",
-          "/events",
-          "/live"
-        ],
+        "official_url": "https://www.arcticmonkeys.com/pages/live",
+        "tour_path_hints": [],
         "youtube_handle": "@arcticmonkeys",
         "youtube_channel_id": null,
         "bluesky_handle": null,

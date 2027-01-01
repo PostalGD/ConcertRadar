@@ -6,6 +6,8 @@ from src.ai_router import FreeAIRouter
 def test_text_extraction_requires_configured_provider(monkeypatch):
     monkeypatch.setattr(ai_router_module, "ZERO_COST_MODE", False)
     monkeypatch.setattr(ai_router_module, "OLLAMA_ENABLED", False)
+    monkeypatch.setattr(ai_router_module, "GEMINI_FREE_TIER_ENABLED", False)
+    monkeypatch.delenv("GEMINI_FREE_TIER_ENABLED", raising=False)
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setenv("MISTRAL_API_KEY", "present")
     monkeypatch.setenv("OPENROUTER_API_KEY", "present")
@@ -14,6 +16,7 @@ def test_text_extraction_requires_configured_provider(monkeypatch):
     assert FreeAIRouter(quota_manager=QuotaManager({})).text_extraction_available is False
 
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setenv("GROQ_FREE_TIER_ENABLED", "true")
     assert FreeAIRouter(quota_manager=QuotaManager({})).text_extraction_available is True
 
 

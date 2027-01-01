@@ -8,6 +8,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from bs4 import BeautifulSoup
+
 from src.http_client import parse_feed_url, request_get
 from src.quota_manager import QuotaManager
 from src.sources.promoters import (
@@ -16,7 +18,7 @@ from src.sources.promoters import (
     _band_matches_text,
 )
 from src.utils import (
-    check_robots_txt,
+    check_robots_txt_status as check_robots_txt,
     compute_hash,
     make_event_key,
     region_matches,
@@ -24,6 +26,14 @@ from src.utils import (
     utc_now_iso,
 )
 
+
+
+def _robots_status(url: str) -> str:
+    """Normalize tri-state robots results while retaining legacy bool monkeypatch support."""
+    result = check_robots_txt(url)
+    if isinstance(result, bool):
+        return "allowed" if result else "blocked"
+    return result if result in {"allowed", "blocked", "unavailable"} else "unavailable"
 
 def _venue_feed_event(
     entry: dict, band: dict, venue_cfg: dict, link: str, watch_regions: list[str]
@@ -75,9 +85,10 @@ def _venue_feed_event(
 
 
 def check_venues(
-    bands_cfg: dict, state: dict, quota: QuotaManager, progress: bool = False
+    bands_cfg: dict, state: dict, quota: QuotaManager,
+    ai_router=None, progress: bool = False,
 ) -> list[dict[str, Any]]:
-    """Check configured venue RSS/Atom feeds and JSON-LD pages with retry-safe cadence."""
+    """Check configured venue pages, feeds and structured events with retry-safe cadence."""
     venues = bands_cfg.get("venues") or []
     bands = [band for band in bands_cfg.get("bands", []) if band.get("active", True)]
     defaults = bands_cfg.get("defaults") or {}
@@ -87,6 +98,7 @@ def check_venues(
     events: list[dict[str, Any]] = []
     hashes = state.setdefault("page_hashes", {})
     successful = True
+    blocked_urls: list[str] = []
 
     for venue_cfg in venues:
         venue_id = venue_cfg.get("id")
@@ -98,7 +110,12 @@ def check_venues(
             endpoints.append(venue_cfg["rss_url"])
 
         site_url = venue_cfg.get("url")
-        if site_url and check_robots_txt(site_url):
+        site_robots_status = _robots_status(site_url) if site_url else None
+        if site_robots_status == "blocked":
+            blocked_urls.append(site_url)
+        elif site_robots_status == "unavailable":
+            successful = False
+        if site_url and site_robots_status == "allowed":
             try:
                 response = request_get(site_url, timeout=15)
                 if response.status_code != 200:
@@ -116,15 +133,80 @@ def check_venues(
                         for event in page_events:
                             event["source_type"] = "venue_jsonld"
                         events.extend(page_events)
-                        # Cache per band so adding a tracked band still parses
-                        # an otherwise unchanged venue page on the next scan.
-                        hashes[cache_key] = page_hash
+
+                        # Venue agendas often expose dates in visible HTML but no
+                        # JSON-LD/RSS. Ask the configured free/local extractor only
+                        # when the tracked artist is explicitly present on the page.
+                        if ai_router is not None and _band_matches_text(
+                            band, BeautifulSoup(response.text, "html.parser").get_text(" ", strip=True)
+                        ):
+                            visible_text = BeautifulSoup(
+                                response.text, "html.parser"
+                            ).get_text(separator=" ", strip=True)
+                            ai_events, provider = ai_router.extract_events_from_text(
+                                band_name=band["name"],
+                                raw_text=visible_text,
+                                exclude_keywords=band.get("exclude_keywords"),
+                            )
+                            if provider is None:
+                                successful = False
+                            else:
+                                for item in ai_events:
+                                    raw_date = item.get("date_local")
+                                    city = str(item.get("city") or venue_cfg.get("city") or "").strip()
+                                    if not raw_date or not city:
+                                        continue
+                                    try:
+                                        event_date = date.fromisoformat(str(raw_date)[:10])
+                                    except (TypeError, ValueError):
+                                        continue
+                                    country = str(
+                                        item.get("country_code") or venue_cfg.get("country") or ""
+                                    ).upper() or None
+                                    if country and len(country) != 2:
+                                        country = None
+                                    if not region_matches(country, resolve_band_regions(band, defaults)):
+                                        continue
+                                    venue_name = item.get("venue") or venue_cfg.get("name")
+                                    events.append({
+                                        "event_key": make_event_key(
+                                            band["id"], event_date.isoformat(), city, venue_name
+                                        ),
+                                        "band_id": band["id"],
+                                        "band_name": band["name"],
+                                        "date_local": event_date.isoformat(),
+                                        "time_local": item.get("time_local"),
+                                        "timezone": item.get("timezone") or venue_cfg.get("timezone"),
+                                        "venue": venue_name,
+                                        "venue_address": item.get("venue_address") or venue_cfg.get("address"),
+                                        "city": city,
+                                        "country_code": country,
+                                        "status": item.get("status") or "announced",
+                                        "price_min": item.get("price_min"),
+                                        "price_max": item.get("price_max"),
+                                        "currency": item.get("currency"),
+                                        "ticket_url": item.get("ticket_url") or site_url,
+                                        "source_type": "venue_ai",
+                                        "source_url": site_url,
+                                        "confidence": min(0.85, float(item.get("confidence", 0.75))),
+                                        "raw_evidence": str(item.get("raw_evidence") or "")[:160],
+                                        "first_seen_at": utc_now_iso(),
+                                        "notified": False,
+                                    })
+                                hashes[cache_key] = page_hash
+                        else:
+                            hashes[cache_key] = page_hash
                     endpoints.extend(_discover_feed_urls(response.text, site_url))
             except Exception:
                 successful = False
 
         for feed_url in dict.fromkeys(endpoints):
-            if not check_robots_txt(feed_url):
+            feed_robots_status = _robots_status(feed_url)
+            if feed_robots_status == "blocked":
+                blocked_urls.append(feed_url)
+                continue
+            if feed_robots_status == "unavailable":
+                successful = False
                 continue
             try:
                 feed = parse_feed_url(feed_url)
@@ -151,6 +233,7 @@ def check_venues(
                     events.append(event)
 
     state["_venues_scan_incomplete"] = not successful
+    state["_venues_scan_blocked_urls"] = blocked_urls
     if successful:
         quota.mark_checked("global_venues", "venue_check")
     if progress:

@@ -13,6 +13,8 @@ from __future__ import annotations
 import os
 from typing import Any
 
+import requests
+
 from src.http_client import request_get
 
 from src.ai_router import FreeAIRouter
@@ -44,6 +46,8 @@ def fetch_youtube_events(
         return []
     if not quota.can_use("youtube_units", 2):
         return []
+    if not ai_router.text_extraction_available:
+        return []
 
     try:
         # 1) Obtener playlist de subidas (uploads) del canal (1 unidad)
@@ -53,28 +57,28 @@ def fetch_youtube_events(
         else:
             params["forHandle"] = handle.lstrip("@")
 
-        ch_resp = request_get(
+        quota.record_usage("youtube_units", 1)
+        ch_resp = requests.get(
             "https://www.googleapis.com/youtube/v3/channels",
             params=params,
             timeout=10,
         )
-        quota.record_usage("youtube_units", 1)
         if ch_resp.status_code != 200:
             return []
         items = ch_resp.json().get("items") or []
         if not items:
+            quota.mark_checked(band["id"], "youtube")
             return []
 
         uploads_id = items[0]["contentDetails"]["relatedPlaylists"]["uploads"]
 
         # 2) Leer últimos 5 vídeos de esa playlist (1 unidad)
-        pl_resp = request_get(
+        quota.record_usage("youtube_units", 1)
+        pl_resp = requests.get(
             "https://www.googleapis.com/youtube/v3/playlistItems",
             params={"part": "snippet", "playlistId": uploads_id, "maxResults": 5, "key": api_key},
             timeout=10,
         )
-        quota.record_usage("youtube_units", 1)
-        quota.mark_checked(band["id"], "youtube")
         if pl_resp.status_code != 200:
             return []
         videos = pl_resp.json().get("items") or []
@@ -83,6 +87,7 @@ def fetch_youtube_events(
 
     page_hashes = state.setdefault("page_hashes", {})
     snippets: list[str] = []
+    pending_hashes: list[str] = []
     video_url = "https://www.youtube.com"
 
     for vid in videos:
@@ -100,20 +105,31 @@ def fetch_youtube_events(
         h = compute_hash(f"yt:{vid_id}:{title}")
         if h in page_hashes:
             continue
-        page_hashes[h] = utc_now_iso()
+        pending_hashes.append(h)
         link = f"https://www.youtube.com/watch?v={vid_id}" if vid_id else video_url
         if video_url == "https://www.youtube.com":
             video_url = link
         snippets.append(f"- {title} ({link}): {desc[:400]}")
 
     if not snippets:
+        # A successful scan with no new candidate uploads is safe to acknowledge.
+        quota.mark_checked(band["id"], "youtube")
         return []
 
-    ai_events, _ = ai_router.extract_events_from_text(
+    ai_events, provider = ai_router.extract_events_from_text(
         band_name=band["name"],
         raw_text="\n".join(snippets),
         exclude_keywords=band.get("exclude_keywords"),
     )
+    if provider is None:
+        # Keep candidate videos eligible for retry; AI/provider failure must not
+        # silently consume their hashes or advance the source cadence.
+        return []
+
+    checked_at = utc_now_iso()
+    for item_hash in pending_hashes:
+        page_hashes[item_hash] = checked_at
+    quota.mark_checked(band["id"], "youtube")
 
     results: list[dict[str, Any]] = []
     for item in ai_events:
@@ -171,7 +187,6 @@ def fetch_bluesky_events(
             params={"actor": handle.lstrip("@"), "limit": 10},
             timeout=10,
         )
-        quota.mark_checked(band["id"], "bluesky")
         if resp.status_code != 200:
             return []
         feed = resp.json().get("feed") or []
@@ -180,6 +195,7 @@ def fetch_bluesky_events(
 
     page_hashes = state.setdefault("page_hashes", {})
     snippets: list[str] = []
+    pending_hashes: list[str] = []
 
     for entry in feed:
         post = (entry.get("post") or {})
@@ -192,17 +208,27 @@ def fetch_bluesky_events(
         h = compute_hash(f"bsky:{post.get('uri', text)}")
         if h in page_hashes:
             continue
-        page_hashes[h] = utc_now_iso()
+        pending_hashes.append(h)
         snippets.append(f"- {text}")
 
     if not snippets:
+        # The feed was fetched successfully and contains no unprocessed candidates.
+        quota.mark_checked(band["id"], "bluesky")
         return []
 
-    ai_events, _ = ai_router.extract_events_from_text(
+    ai_events, provider = ai_router.extract_events_from_text(
         band_name=band["name"],
         raw_text="\n".join(snippets),
         exclude_keywords=band.get("exclude_keywords"),
     )
+    if provider is None:
+        # Do not lose unseen posts when every extraction provider is unavailable.
+        return []
+
+    checked_at = utc_now_iso()
+    for item_hash in pending_hashes:
+        page_hashes[item_hash] = checked_at
+    quota.mark_checked(band["id"], "bluesky")
 
     results: list[dict[str, Any]] = []
     for item in ai_events:

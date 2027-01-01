@@ -61,3 +61,65 @@ def test_checkpoint_deduplicates_against_previously_persisted_events(monkeypatch
     assert rejected == {}
     assert pending == []
     assert len(events_data["events"]) == 1
+
+
+
+def test_curated_arctic_live_source_override_preserves_runtime_band_settings():
+    from src.main import _apply_curated_source_overrides
+
+    runtime = {
+        "bands": [{
+            "id": "arctic-monkeys",
+            "name": "Arctic Monkeys",
+            "priority": "high",
+            "sources": {
+                "official_url": "https://arcticmonkeys.com",
+                "tour_path_hints": ["/tour", "/shows"],
+                "youtube_handle": "@arcticmonkeys",
+            },
+        }]
+    }
+    seed = {"bands": [{"id": "arctic-monkeys"}]}
+
+    changed, changed_ids = _apply_curated_source_overrides(runtime, seed)
+    assert changed is True
+    assert changed_ids == {"arctic-monkeys"}
+    band = runtime["bands"][0]
+    assert band["sources"]["official_url"] == "https://www.arcticmonkeys.com/pages/live"
+    assert band["sources"]["tour_path_hints"] == []
+    assert band["sources"]["youtube_handle"] == "@arcticmonkeys"
+    assert band["priority"] == "high"
+
+
+
+def test_merge_seed_promoters_adds_new_sources_without_overwriting_runtime_edits():
+    runtime = {
+        "promoters_and_festivals": [
+            {"id": "existing", "name": "User edited name", "url": "https://custom.example"}
+        ]
+    }
+    seed = {
+        "promoters_and_festivals": [
+            {"id": "existing", "name": "Seed name", "url": "https://seed.example"},
+            {"id": "new-promoter", "name": "New promoter", "url": "https://new.example"},
+        ]
+    }
+
+    changed = main._merge_seed_promoters(runtime, seed)
+
+    assert changed is True
+    assert runtime["promoters_and_festivals"] == [
+        {"id": "existing", "name": "User edited name", "url": "https://custom.example"},
+        {"id": "new-promoter", "name": "New promoter", "url": "https://new.example"},
+    ]
+
+
+def test_merge_seed_promoters_is_idempotent():
+    runtime = {"promoters_and_festivals": []}
+    seed = {"promoters_and_festivals": [
+        {"id": "new-promoter", "name": "New promoter", "url": "https://new.example"}
+    ]}
+
+    assert main._merge_seed_promoters(runtime, seed) is True
+    assert main._merge_seed_promoters(runtime, seed) is False
+    assert len(runtime["promoters_and_festivals"]) == 1

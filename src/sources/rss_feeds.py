@@ -202,8 +202,9 @@ def fetch_rss_events(
     state: dict,
     quota: QuotaManager,
     ai_router: FreeAIRouter,
+    discovery_mode: bool = False,
 ) -> list[dict[str, Any]]:
-    """Revisa Google Alerts RSS y Google News RSS para una banda."""
+    """Revisa RSS; en bandas sin historial amplía Google News a varios mercados."""
     sources = band.get("sources") or {}
     events: list[dict[str, Any]] = []
 
@@ -227,15 +228,52 @@ def fetch_rss_events(
     # Keep explicitly configured RSS feeds active because they may expose structured
     # event fields that the deterministic parser above can consume.
     if ai_router.text_extraction_available:
-        news_query = sources.get("google_news_query") or (
-            f'"{band["name"]}" (tour OR concert OR concierto OR tournée OR konzert OR 公演 OR 콘서트)'
+        aliases = band.get("aliases") or []
+        if not isinstance(aliases, list):
+            aliases = []
+        artist_terms = [band["name"]]
+        if discovery_mode:
+            artist_terms.extend(
+                alias.strip() for alias in aliases
+                if isinstance(alias, str) and alias.strip()
+            )
+        artist_terms = list(dict.fromkeys(artist_terms))[:4]
+        artist_query = " OR ".join(f'"{term}"' for term in artist_terms)
+        default_query = (
+            f'({artist_query}) (tour OR concert OR live OR festival OR dates OR agenda '
+            f'OR concierto OR gira OR tournée OR konzert OR 公演 OR 콘서트)'
         )
-        hl, gl, ceid = _google_news_locale_for_band(band["id"])
-        news_rss = (
-            "https://news.google.com/rss/search?"
-            f"q={quote_plus(news_query)}&hl={hl}&gl={gl}&ceid={gl}:{hl}"
-        )
-        feed_urls.append(news_rss)
+        configured_query = str(sources.get("google_news_query") or "").strip()
+        if discovery_mode and configured_query and len(artist_terms) > 1:
+            # Custom per-band queries historically bypassed aliases entirely.
+            # During zero-result escalation, keep the curated query and add a
+            # bounded alias-specific concert query so stage names/local scripts
+            # can still match without broadening every normal crawl.
+            alias_terms = artist_terms[1:]
+            alias_query = " OR ".join(f'"{term}"' for term in alias_terms)
+            news_query = (
+                f'({configured_query}) OR '
+                f'(({alias_query}) (tour OR concert OR live OR festival OR dates OR agenda '
+                f'OR concierto OR gira OR tournée OR konzert OR 公演 OR 콘서트))'
+            )
+        else:
+            news_query = configured_query or default_query
+        primary_locale = _google_news_locale_for_band(band["id"])
+        locales = [primary_locale]
+        if discovery_mode:
+            # One request per additional locale, not per alias/query. This widens
+            # regional coverage while keeping the zero-results escalation bounded.
+            start_index = GOOGLE_NEWS_LOCALES.index(primary_locale)
+            for offset in (1, 2):
+                locale = GOOGLE_NEWS_LOCALES[(start_index + offset) % len(GOOGLE_NEWS_LOCALES)]
+                if locale not in locales:
+                    locales.append(locale)
+        for hl, gl, ceid in locales:
+            news_rss = (
+                "https://news.google.com/rss/search?"
+                f"q={quote_plus(news_query)}&hl={hl}&gl={gl}&ceid={gl}:{hl}"
+            )
+            feed_urls.append(news_rss)
 
     # Download independent feeds concurrently, then process them in configured
     # order. Hash/state mutation and AI extraction remain sequential and race-free.
