@@ -99,7 +99,7 @@ def test_remote_radar_workflow_has_safe_scheduled_cadence():
     assert "17 */8 * * *" in workflow
     assert "timeout-minutes: 90" in workflow
     assert 'GROQ_FREE_TIER_ENABLED: "true"' in workflow
-    assert "contents: write" in workflow
+    assert "contents: read" in workflow
 
 
 def test_runtime_snapshot_tool_never_reads_environment_secrets():
