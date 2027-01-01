@@ -1,4 +1,3 @@
-// Public configuration only. The VAPID public key and Worker URL are not secrets.
-// Fill these after deploying the Cloudflare Worker and generating the VAPID key pair.
+// Public configuration only. The VAPID public key is safe to publish.
 window.RADAR_PUSH_API = "";
-window.RADAR_PUSH_PUBLIC_KEY = "";
+window.RADAR_PUSH_PUBLIC_KEY = "BEuS_Ba_beamJgy-MkM53bYF3V2H_nxam9wI1lZeKN5qC43O-nNGyF7UCgMxRqRnSyOSOMRhpe-AWYFMULTsAQk";
