@@ -30,7 +30,7 @@ from src.notifier import (
     send_telegram_message,
 )
 from src.quota_manager import QuotaManager
-from src.persistence import commit_file_batch, recover_file_batch
+from src.persistence import commit_file_batch, publication_lock, recover_file_batch
 from src.event_validation import validate_events
 from src.sources.jambase_api import fetch_jambase_events
 from src.sources.official_site import check_official_site
@@ -147,23 +147,25 @@ def save_json(path: Path, data: dict) -> None:
 
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_name = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as temp_file:
-            tmp_name = temp_file.name
-            json.dump(data, temp_file, indent=2, ensure_ascii=False)
-            temp_file.flush()
-            os.fsync(temp_file.fileno())
-        Path(tmp_name).replace(path)
-    finally:
-        if tmp_name and os.path.exists(tmp_name):
-            os.unlink(tmp_name)
+    # Serialize single-file quota writes with recoverable multi-file snapshots.
+    with publication_lock(path.parent / ".publication.lock"):
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=path.parent,
+                prefix=f".{path.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as temp_file:
+                tmp_name = temp_file.name
+                json.dump(data, temp_file, indent=2, ensure_ascii=False)
+                temp_file.flush()
+                os.fsync(temp_file.fileno())
+            Path(tmp_name).replace(path)
+        finally:
+            if tmp_name and os.path.exists(tmp_name):
+                os.unlink(tmp_name)
 
 
 def _json_bytes(data: dict) -> bytes:
