@@ -77,6 +77,27 @@ python scripts/runtime_snapshot.py restore "$HOME\Desktop\radar-runtime-backup.z
 
 La importación valida estructura, tamaño, rutas e integridad antes de escribir. Usa el journal recuperable de `src/persistence.py`; si se interrumpe, la siguiente ejecución completa la restauración hacia delante. Mantén siempre el ZIP fuera del repositorio y no lo compartas públicamente.
 
+### Transporte de snapshots a un repositorio privado
+
+Se incluye `scripts/runtime_store.py` para transferir el ZIP validado a un repositorio GitHub **privado separado**. El repositorio de código no debe almacenar `state.json`, `events.json`, backups ni claves. La transferencia valida el ZIP antes de subirlo y vuelve a validarlo antes de sustituir un archivo descargado.
+
+Variables de entorno:
+
+- `RADAR_RUNTIME_REPOSITORY=propietario/repositorio-privado`
+- `RADAR_RUNTIME_TOKEN=<token fine-grained con Contents: read/write solo en ese repositorio>`
+- `RADAR_RUNTIME_PATH=runtime/latest.zip` (opcional)
+
+Comandos locales (no escriben ni muestran el token):
+
+```powershell
+python scripts/runtime_store.py download "$HOME\Desktop\radar-runtime-remote.zip"
+python scripts/runtime_store.py upload "$HOME\Desktop\radar-runtime-backup.zip"
+```
+
+El primer comando no modifica el runtime actual; solo descarga y valida el ZIP. El segundo publica el snapshot como un único archivo versionado en el repositorio privado. GitHub Contents API impone límites de tamaño y serializa actualizaciones mediante SHA; los conflictos fallan de forma cerrada. No se debe ejecutar desde dos crawlers simultáneos. Antes de automatizar, añadiremos un lock distribuido y una verificación de identidad del repositorio privado.
+
+Para Actions, configura los mismos valores como secrets `RADAR_RUNTIME_REPOSITORY` y `RADAR_RUNTIME_TOKEN`; nunca los escribas en YAML ni en logs. El token debe tener acceso únicamente al repositorio de runtime, no permisos administrativos.
+
 ### Ejecución remota desatendida: decisión de seguridad
 
 El workflow `.github/workflows/radar.yml` sigue siendo manual. No se habilita un cron hasta que exista un almacén persistente privado y una migración inicial comprobada. Los artifacts de Actions caducan (máximo de retención finito), y las cachés son expulsables; ninguno de los dos constituye almacenamiento primario fiable. Subir `state.json` a una rama pública tampoco es aceptable. La arquitectura objetivo es: runtime persistente privado, lock de ejecución, restauración validada, checkpoint incremental, publicación pública solo de `web/data/*.json` y calendario, y alertas con secretos de Actions. La PWA nunca debe recibir el estado interno ni las credenciales.
