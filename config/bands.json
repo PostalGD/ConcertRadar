@@ -1,5 +1,88 @@
 {
   "schema_version": "1.0",
+  "venues": [
+    {
+      "id": "sala-apolo-barcelona",
+      "name": "Sala Apolo",
+      "country": "ES",
+      "city": "Barcelona",
+      "type": "venue",
+      "url": "https://www.sala-apolo.com/es/agenda",
+      "rss_url": null
+    },
+    {
+      "id": "roundhouse-london",
+      "name": "Roundhouse",
+      "country": "GB",
+      "city": "London",
+      "type": "venue",
+      "url": "https://www.roundhouse.org.uk/whats-on/",
+      "rss_url": null
+    },
+    {
+      "id": "tokyo-dome",
+      "name": "Tokyo Dome",
+      "country": "JP",
+      "city": "Tokyo",
+      "type": "venue",
+      "url": "https://www.tokyo-dome.co.jp/en/dome/event",
+      "rss_url": null
+    },
+    {
+      "id": "so36-berlin",
+      "name": "SO36",
+      "country": "DE",
+      "city": "Berlin",
+      "type": "venue",
+      "url": "https://www.so36.com/tickets",
+      "rss_url": null
+    },
+    {
+      "id": "razzmatazz-barcelona",
+      "name": "Sala Razzmatazz",
+      "country": "ES",
+      "city": "Barcelona",
+      "type": "venue",
+      "url": "https://www.salarazzmatazz.com/ca/agenda/concerts/",
+      "rss_url": null
+    },
+    {
+      "id": "the-o2-london",
+      "name": "The O2",
+      "country": "GB",
+      "city": "London",
+      "type": "venue",
+      "url": "https://www.theo2.co.uk/events/venue/the-o2-arena/59",
+      "rss_url": null
+    },
+    {
+      "id": "ovo-arena-wembley",
+      "name": "OVO Arena Wembley",
+      "country": "GB",
+      "city": "London",
+      "type": "venue",
+      "url": "https://www.ovoarena.co.uk/",
+      "rss_url": null
+    },
+    {
+      "id": "olympia-paris",
+      "name": "L'Olympia",
+      "country": "FR",
+      "city": "Paris",
+      "type": "venue",
+      "url": "https://www.olympiahall.com/en/",
+      "rss_url": null
+    },
+    {
+      "id": "zepp-shinjuku",
+      "name": "Zepp Shinjuku (TOKYO)",
+      "country": "JP",
+      "city": "Tokyo",
+      "type": "venue",
+      "url": "https://www.zepp.co.jp/hall/shinjuku/schedule/",
+      "rss_url": null
+    }
+  ],
   "defaults": {
     "watch_regions": [
       "GLOBAL"
@@ -18,7 +101,7 @@
       "name": "Route Resurrection",
       "country": "ES",
       "type": "promoter",
-      "url": null,
+      "url": "https://www.resurrectionfest.es/route/",
       "rss_url": null
     },
     {
@@ -26,7 +109,7 @@
       "name": "Madness Live!",
       "country": "ES",
       "type": "promoter",
-      "url": null,
+      "url": "https://www.madnesslive.es/es/",
       "rss_url": null
     },
     {
@@ -34,7 +117,7 @@
       "name": "Live Nation España",
       "country": "ES",
       "type": "promoter",
-      "url": null,
+      "url": "https://www.livenation.es/",
       "rss_url": null
     },
     {
@@ -42,7 +125,175 @@
       "name": "MondoSonoro Agenda",
       "country": "ES",
       "type": "agenda",
-      "url": null,
+      "url": "https://www.mondosonoro.com/agenda-conciertos-festivales/",
+      "rss_url": null
+    },
+    {
+      "id": "primavera-sound",
+      "name": "Primavera Sound",
+      "country": "ES",
+      "type": "festival",
+      "url": "https://www.primaverasound.com/en",
+      "rss_url": null
+    },
+    {
+      "id": "prk-dreamhaus",
+      "name": "PRK DreamHaus",
+      "country": "DE",
+      "type": "promoter",
+      "url": "https://www.prk-dreamhaus.com/",
+      "rss_url": null
+    },
+    {
+      "id": "fkp-scorpio",
+      "name": "FKP Scorpio",
+      "country": "DE",
+      "type": "promoter",
+      "url": "https://fkpscorpio.com/",
+      "rss_url": null
+    },
+    {
+      "id": "act-entertainment",
+      "name": "act Entertainment",
+      "country": "CH",
+      "type": "promoter",
+      "url": "https://www.actnews.ch/",
+      "rss_url": null
+    },
+    {
+      "id": "gadget-entertainment",
+      "name": "Gadget Entertainment Group",
+      "country": "CH",
+      "type": "promoter",
+      "url": "https://gadget.ch/",
+      "rss_url": null
+    },
+    {
+      "id": "arcadia-live",
+      "name": "Arcadia Live",
+      "country": "AT",
+      "type": "promoter",
+      "url": "https://arcadia-live.com/",
+      "rss_url": null
+    },
+    {
+      "id": "garorock",
+      "name": "Garorock",
+      "country": "FR",
+      "type": "festival",
+      "url": "https://www.garorock.com/",
+      "rss_url": null
+    },
+    {
+      "id": "rock-werchter",
+      "name": "Rock Werchter",
+      "country": "BE",
+      "type": "festival",
+      "url": "https://www.rockwerchter.be/en/",
+      "rss_url": null
+    },
+    {
+      "id": "hellfest",
+      "name": "Hellfest",
+      "country": "FR",
+      "type": "festival",
+      "url": "https://hellfest.fr/en/",
+      "rss_url": null
+    },
+    {
+      "id": "download-festival",
+      "name": "Download Festival",
+      "country": "GB",
+      "type": "festival",
+      "url": "https://downloadfestival.co.uk/",
+      "rss_url": null
+    },
+    {
+      "id": "fuji-rock",
+      "name": "Fuji Rock Festival",
+      "country": "JP",
+      "type": "festival",
+      "url": "https://en.fujirockfestival.com/",
+      "rss_url": null
+    },
+    {
+      "id": "summer-sonic",
+      "name": "Summer Sonic",
+      "country": "JP",
+      "type": "festival",
+      "url": "https://summersonic.com/",
+      "rss_url": null
+    },
+    {
+      "id": "doctor-music",
+      "name": "Doctor Music",
+      "country": "ES",
+      "type": "promoter",
+      "url": "https://www.doctormusic.com/",
+      "rss_url": null
+    },
+    {
+      "id": "vivo-concerti",
+      "name": "Vivo Concerti",
+      "country": "IT",
+      "type": "promoter",
+      "url": "https://www.vivoconcerti.com/",
+      "rss_url": null
+    },
+    {
+      "id": "eventim-live-asia",
+      "name": "EVENTIM LIVE ASIA",
+      "country": "SG",
+      "type": "promoter",
+      "url": "https://eventimliveasia.com/",
+      "rss_url": null
+    },
+    {
+      "id": "ocesa-mexico",
+      "name": "OCESA",
+      "country": "MX",
+      "type": "promoter",
+      "url": "https://www.ocesa.com.mx/",
+      "rss_url": null
+    },
+    {
+      "id": "2giras",
+      "name": "2GIRAS",
+      "country": "ES",
+      "type": "promoter",
+      "url": "https://www.2giras.es/",
+      "rss_url": null
+    },
+    {
+      "id": "united-live",
+      "name": "United Live",
+      "country": "ES",
+      "type": "promoter",
+      "url": "https://www.unitedlive.es/en",
+      "rss_url": null
+    },
+    {
+      "id": "gotobeat",
+      "name": "Gotobeat",
+      "country": "GB",
+      "type": "promoter",
+      "url": "https://gotobeat.com/",
+      "rss_url": null
+    },
+    {
+      "id": "raku-events",
+      "name": "Raku Events",
+      "country": "GB",
+      "type": "promoter",
+      "url": "https://raku.events/",
+      "rss_url": null
+    },
+    {
+      "id": "noche-de-rock-agenda",
+      "name": "Noche de Rock Agenda",
+      "country": "ES",
+      "type": "agenda",
+      "url": "https://www.nochederock.com/agenda/",
       "rss_url": null
     }
   ],
@@ -86,7 +337,7 @@
         "google_news_query": "\"Bring Me The Horizon\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "074e3847-f67f-49f9-81f1-8c8cea147e8e",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -480,13 +731,8 @@
       ],
       "check_interval_hours": null,
       "sources": {
-        "official_url": "https://arcticmonkeys.com",
-        "tour_path_hints": [
-          "/tour",
-          "/shows",
-          "/events",
-          "/live"
-        ],
+        "official_url": "https://www.arcticmonkeys.com/pages/live",
+        "tour_path_hints": [],
         "youtube_handle": "@arcticmonkeys",
         "youtube_channel_id": null,
         "bluesky_handle": null,
@@ -542,7 +788,7 @@
         "google_news_query": "\"Basement\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "28cbf94d-0700-4095-a188-37e373b069a7",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -636,7 +882,7 @@
         "google_news_query": "\"J. Cole\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "875203e1-8e58-4b86-8dcb-7190faf411c5",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -812,7 +1058,7 @@
         "google_news_query": "\"Childish Gambino\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "7fb57fba-a6ef-44c2-abab-2fa3bdee607e",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -947,7 +1193,7 @@
         "google_news_query": "\"Denzel Curry\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "5f95440d-7737-4a36-9bcf-c05337f7129b",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -1125,7 +1371,7 @@
         "google_news_query": "\"Get Scared\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "24a60384-83b0-4cfb-abba-d97075e83e52",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -1256,7 +1502,7 @@
         "google_news_query": "\"Holywatr\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "9fbafa3a-8096-47e0-96e5-71d3d92c4363",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -1605,12 +1851,9 @@
       ],
       "check_interval_hours": null,
       "sources": {
-        "official_url": null,
+        "official_url": "https://www.motfd.com/",
         "tour_path_hints": [
-          "/tour",
-          "/shows",
-          "/events",
-          "/live"
+          "/iwaouthetour"
         ],
         "youtube_handle": "@massofthefermentingdregs",
         "youtube_channel_id": null,
@@ -1708,7 +1951,7 @@
         "google_news_query": "\"Plastic Tree\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "4bd477e1-0144-4e2f-910a-829aa539b6b8",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -1797,7 +2040,7 @@
         "google_news_query": "\"Robin Callaway\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "4c866007-ab48-42d0-9be0-6ceb775c1011",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -2018,7 +2261,7 @@
         "google_news_query": "\"The Haze\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "617b1f00-d131-49a8-8599-fe9b98c7f2af",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null
@@ -2185,7 +2428,7 @@
       ],
       "check_interval_hours": null,
       "sources": {
-        "official_url": null,
+        "official_url": "https://www.westsideboogie.com/",
         "tour_path_hints": [
           "/tour",
           "/shows",
@@ -2199,7 +2442,7 @@
         "google_news_query": "\"Westside Boogie\" (tour OR concert OR concierto OR show OR tickets)"
       },
       "external_ids": {
-        "musicbrainz_mbid": null,
+        "musicbrainz_mbid": "eaafcf1b-730b-45e0-9e5a-4892702d4c5c",
         "ticketmaster_attraction_id": null,
         "jambase_artist_id": null,
         "setlistfm_mbid": null

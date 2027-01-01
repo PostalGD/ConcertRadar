@@ -8,12 +8,16 @@ Conector de Ticketmaster Discovery API v2:
 from __future__ import annotations
 
 import os
+import time
 from typing import Any
 
 import requests
 
 from src.quota_manager import QuotaManager
 from src.utils import is_excluded, make_event_key, region_matches, utc_now_iso
+
+TICKETMASTER_MIN_INTERVAL_SECONDS = 0.5  # Public API default is 2 requests/second.
+_last_request_at: float | None = None
 
 
 def fetch_ticketmaster_events(
@@ -40,17 +44,28 @@ def fetch_ticketmaster_events(
     else:
         params["keyword"] = band["name"]
 
+    global _last_request_at
     try:
+        # Respect Ticketmaster's conservative public default of 2 requests/second.
+        if _last_request_at is not None:
+            elapsed = time.monotonic() - _last_request_at
+            remaining = TICKETMASTER_MIN_INTERVAL_SECONDS - elapsed
+            if remaining > 0:
+                time.sleep(remaining)
+
+        # Count before the request so timeouts/connection failures cannot cause
+        # unbounded retries against the provider's daily quota.
+        quota.record_usage("ticketmaster")
+        _last_request_at = time.monotonic()
         resp = requests.get(
             "https://app.ticketmaster.com/discovery/v2/events.json",
             params=params,
             timeout=12,
         )
-        quota.record_usage("ticketmaster")
-        quota.mark_checked(band["id"], "ticketmaster")
         if resp.status_code != 200:
             return []
         data = resp.json()
+        quota.mark_checked(band["id"], "ticketmaster")
     except Exception:
         return []
 

@@ -1,6 +1,8 @@
 const EUROPE_CODES = new Set([
-  "ES", "PT", "FR", "DE", "IT", "GB", "UK", "NL", "BE", "AT",
-  "CH", "PL", "SE", "NO", "DK", "FI", "IE", "CZ", "HU", "GR"
+  "AD", "AT", "BE", "BG", "CH", "CY", "CZ", "DE", "DK", "EE",
+  "ES", "FI", "FR", "GB", "GR", "HR", "HU", "IE", "IS", "IT",
+  "LI", "LT", "LU", "LV", "MC", "MT", "NL", "NO", "PL", "PT",
+  "RO", "SE", "SI", "SK", "SM", "VA", "UK"
 ]);
 
 const MONTHS_ES = [
@@ -10,16 +12,88 @@ const MONTHS_ES = [
 
 let allEvents = [];
 let bandsConfig = { defaults: {}, bands: [], promoters_and_festivals: [] };
-let statusInfo = { last_run_at: null, quotas: { daily: {}, monthly: {} }, tour_history: {} };
+let statusInfo = { last_run_at: null, quotas: { daily: {}, monthly: {} }, tour_history: {}, ai_diagnostics: {} };
 
 // Estado de filtros de bandas
 let selectedGenre = "ALL";
 let selectedCountry = "ALL";
 let quickEventFilter = "all";
 
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js").catch(() => {});
+// Favorites are device-local: no backend writes and no risk to crawler snapshots.
+const FAVORITES_KEY = "radar-conciertos-favorites-v1";
+let favorites = loadFavorites();
+function loadFavorites() {
+  try {
+    const value = JSON.parse(localStorage.getItem(FAVORITES_KEY) || '{"bands":[],"events":[]}');
+    const validKeys = (items) => Array.isArray(items)
+      ? items.filter((item) => typeof item === "string" && item.trim()).slice(0, 5000)
+      : [];
+    return { bands: new Set(validKeys(value && value.bands)), events: new Set(validKeys(value && value.events)) };
+  } catch (_) {
+    return { bands: new Set(), events: new Set() };
+  }
 }
+function saveFavorites() {
+  try {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify({ bands: [...favorites.bands], events: [...favorites.events] }));
+    return true;
+  } catch (_) {
+    // Storage restrictions must not break browsing, but callers must not claim persistence.
+    return false;
+  }
+}
+function toggleFavorite(type, key) {
+  const set = favorites[type];
+  if (set.has(key)) set.delete(key); else set.add(key);
+  saveFavorites();
+  renderStats(); renderEvents(); renderBands();
+  const favTab = document.getElementById("tab-favorites");
+  if (favTab && !favTab.classList.contains("hidden")) renderFavorites();
+}
+let commandCopyTimer = null;
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch((error) => {
+    console.warn("No se pudo registrar el modo offline:", error);
+    updateConnectionStatus();
+  });
+}
+
+let deferredInstallPrompt = null;
+function updateConnectionStatus() {
+  const element = document.getElementById("connection-status");
+  if (!element) return;
+  const online = navigator.onLine;
+  element.textContent = online ? "● En línea" : "● Sin conexión";
+  element.classList.toggle("is-offline", !online);
+  element.setAttribute("aria-label", online ? "Con conexión a Internet" : "Sin conexión a Internet; se mostrarán los últimos datos guardados");
+}
+window.addEventListener("online", updateConnectionStatus);
+window.addEventListener("offline", updateConnectionStatus);
+updateConnectionStatus();
+
+const installButton = document.getElementById("install-app");
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  if (installButton) installButton.classList.remove("hidden");
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  if (installButton) installButton.classList.add("hidden");
+});
+installButton?.addEventListener("click", async () => {
+  if (!deferredInstallPrompt) return;
+  const prompt = deferredInstallPrompt;
+  deferredInstallPrompt = null;
+  installButton.classList.add("hidden");
+  await prompt.prompt();
+  const choice = await prompt.userChoice;
+  if (choice && choice.outcome === "dismissed") {
+    // The browser may offer installation again in a later visit.
+    deferredInstallPrompt = null;
+  }
+});
 
 function escapeHtml(str) {
   return String(str ?? "")
@@ -31,7 +105,13 @@ function escapeHtml(str) {
 }
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  // Event dates are local calendar dates; compare against the device's local day,
+  // not UTC (which can shift the visible agenda around local midnight).
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function getBandPreferredCountries(band) {
@@ -215,15 +295,32 @@ document.querySelectorAll("[data-ev-quick]").forEach((btn) => {
   });
 });
 
-// Navegación por pestañas
-document.querySelectorAll(".tab-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    const target = btn.dataset.tab;
-    ["events", "bands", "history", "quotas"].forEach((t) => {
-      document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== target);
-    });
+// Navegación accesible: ratón/táctil y teclado (flechas, Home, End).
+const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
+function activateTab(target, moveFocus = false) {
+  tabButtons.forEach((btn) => {
+    const active = btn.dataset.tab === target;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+    btn.tabIndex = active ? 0 : -1;
+  });
+  ["events", "bands", "favorites", "history", "quotas"].forEach((name) => {
+    document.getElementById(`tab-${name}`).classList.toggle("hidden", name !== target);
+  });
+  if (moveFocus) tabButtons.find((btn) => btn.dataset.tab === target)?.focus();
+}
+tabButtons.forEach((btn, index) => {
+  btn.addEventListener("click", () => activateTab(btn.dataset.tab));
+  btn.addEventListener("keydown", (event) => {
+    let next = null;
+    if (event.key === "ArrowRight") next = (index + 1) % tabButtons.length;
+    if (event.key === "ArrowLeft") next = (index - 1 + tabButtons.length) % tabButtons.length;
+    if (event.key === "Home") next = 0;
+    if (event.key === "End") next = tabButtons.length - 1;
+    if (next !== null) {
+      event.preventDefault();
+      activateTab(tabButtons[next].dataset.tab, true);
+    }
   });
 });
 
@@ -232,7 +329,81 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
   document.getElementById(id).addEventListener("input", renderEvents);
 });
 
+
+function favoriteBackupPayload() {
+  return {
+    schema_version: 1,
+    exported_at: new Date().toISOString(),
+    app: "Radar de Conciertos",
+    favorites: { bands: [...favorites.bands], events: [...favorites.events] }
+  };
+}
+function setFavoriteBackupStatus(message, isError = false) {
+  const status = document.getElementById("favorites-backup-status");
+  if (!status) return;
+  status.textContent = message;
+  status.classList.toggle("backup-error", isError);
+}
+document.getElementById("export-favorites")?.addEventListener("click", () => {
+  const payload = JSON.stringify(favoriteBackupPayload(), null, 2);
+  const blob = new Blob([payload], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `radar-favoritos-${todayIso()}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setFavoriteBackupStatus("Copia exportada. Guárdala en un lugar seguro.");
+});
+document.getElementById("import-favorites-trigger")?.addEventListener("click", () => {
+  document.getElementById("import-favorites-file")?.click();
+});
+document.getElementById("import-favorites-file")?.addEventListener("change", async (event) => {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  if (file.size > 1024 * 1024) {
+    setFavoriteBackupStatus("Archivo demasiado grande: el límite es 1 MB.", true);
+    return;
+  }
+  try {
+    const payload = JSON.parse(await file.text());
+    const source = payload && payload.favorites;
+    if (!payload || payload.schema_version !== 1 || !source || typeof source !== "object") {
+      throw new Error("Formato de copia no reconocido.");
+    }
+    const parseKeys = (value) => {
+      if (!Array.isArray(value) || value.length > 5000) throw new Error("Lista de favoritos inválida.");
+      if (value.some((item) => typeof item !== "string" || !item.trim() || item.length > 256)) {
+        throw new Error("La copia contiene identificadores no válidos.");
+      }
+      return value;
+    };
+    const bands = parseKeys(source.bands);
+    const events = parseKeys(source.events);
+    const previousBands = new Set(favorites.bands);
+    const previousEvents = new Set(favorites.events);
+    const before = previousBands.size + previousEvents.size;
+    bands.forEach((key) => favorites.bands.add(key));
+    events.forEach((key) => favorites.events.add(key));
+    if (!saveFavorites()) {
+      favorites.bands = previousBands;
+      favorites.events = previousEvents;
+      throw new Error("El navegador no permite guardar cambios. No se ha modificado tu lista.");
+    }
+    renderStats(); renderEvents(); renderBands(); renderFavorites();
+    const added = favorites.bands.size + favorites.events.size - before;
+    setFavoriteBackupStatus(`Copia importada: ${added} favoritos nuevos añadidos. Los existentes se han conservado.`);
+  } catch (error) {
+    setFavoriteBackupStatus(error.message || "No se pudo leer la copia.", true);
+  }
+});
+
 document.getElementById("band-search-input").addEventListener("input", renderBands);
+document.getElementById("favorites-only")?.addEventListener("change", renderEvents);
+document.getElementById("event-band-filter")?.addEventListener("change", renderEvents);
 document.getElementById("clear-band-filters").addEventListener("click", () => {
   selectedGenre = "ALL";
   selectedCountry = "ALL";
@@ -244,6 +415,41 @@ document.getElementById("clear-band-filters").addEventListener("click", () => {
 ["history-search-input", "history-band-filter", "history-country-filter"].forEach((id) => {
   document.getElementById(id).addEventListener("input", renderHistory);
 });
+
+// Generador de comandos de gestión. La PWA es estática: los cambios persistentes
+// se aplican mediante el bot autenticado, nunca escribiendo desde el navegador.
+function updateBandCommandPreview() {
+  const action = document.getElementById("band-command-action").value;
+  const name = document.getElementById("band-command-name").value.trim();
+  const priority = document.getElementById("band-command-priority").value;
+  const priorityWrap = document.getElementById("band-priority-wrap");
+  priorityWrap.classList.toggle("hidden", action !== "priority");
+  const commandName = name || "Nombre de la banda";
+  const suffix = action === "priority" ? ` ${priority}` : "";
+  const command = `/${action} ${commandName}${suffix}`;
+  document.getElementById("band-command-preview").textContent = command;
+  return { command, ready: Boolean(name) };
+}
+
+["band-command-action", "band-command-name", "band-command-priority"].forEach((id) => {
+  document.getElementById(id).addEventListener("input", updateBandCommandPreview);
+  document.getElementById(id).addEventListener("change", updateBandCommandPreview);
+});
+document.getElementById("copy-band-command").addEventListener("click", async () => {
+  const { command, ready } = updateBandCommandPreview();
+  const feedback = document.getElementById("band-command-feedback");
+  if (!ready) {
+    feedback.textContent = "Escribe primero el nombre de la banda.";
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(command);
+    feedback.textContent = "Comando copiado. Envíalo al bot de Telegram de Radar.";
+  } catch (_) {
+    feedback.textContent = "No se pudo acceder al portapapeles. Selecciona y copia el comando manualmente.";
+  }
+});
+updateBandCommandPreview();
 
 // Modal de banda
 document.getElementById("modal-backdrop").addEventListener("click", closeBandModal);
@@ -350,26 +556,36 @@ function openBandModal(bandId) {
 }
 
 async function loadAll() {
-  try {
-    const [evRes, bRes, stRes] = await Promise.all([
-      fetch("./data/events.json"),
-      fetch("./data/bands.json"),
-      fetch("./data/status.json")
-    ]);
-    if (evRes.ok) {
-      const evJson = await evRes.json();
-      allEvents = evJson.events || [];
+  const resources = [
+    ["eventos", "./data/events.json"],
+    ["bandas", "./data/bands.json"],
+    ["estado", "./data/status.json"]
+  ];
+  const results = await Promise.allSettled(resources.map(async ([name, url]) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
+    return response.json();
+  }));
+  const failures = [];
+  results.forEach((result, index) => {
+    if (result.status === "rejected") {
+      failures.push(resources[index][0]);
+      console.error("Error cargando " + resources[index][0] + ":", result.reason);
+      return;
     }
-    if (bRes.ok) {
-      bandsConfig = await bRes.json();
-    }
-    if (stRes.ok) {
-      statusInfo = await stRes.json();
-    }
-  } catch (err) {
-    console.error("Error cargando datos:", err);
-  }
+    const data = result.value;
+    if (index === 0 && data && Array.isArray(data.events)) allEvents = data.events;
+    if (index === 1 && data && Array.isArray(data.bands)) bandsConfig = data;
+    if (index === 2 && data && typeof data === "object") statusInfo = data;
+  });
 
+  const loadStatus = document.getElementById("data-load-status");
+  if (loadStatus) {
+    loadStatus.textContent = failures.length
+      ? `Datos parcialmente disponibles: no se pudo cargar ${failures.join(", ")}. Se conserva lo que sí ha cargado.`
+      : "";
+    loadStatus.classList.toggle("hidden", failures.length === 0);
+  }
   const updated = statusInfo.last_run_at
     ? `Última pasada: ${new Date(statusInfo.last_run_at).toLocaleString("es-ES")}`
     : "Pendiente de primera ejecución";
@@ -378,8 +594,10 @@ async function loadAll() {
   renderStats();
   renderBandTagBars();
   populateHistoryFilters();
+  populateEventBandFilter();
   renderEvents();
   renderBands();
+  renderFavorites();
   renderHistory();
   renderQuotas();
 }
@@ -388,29 +606,36 @@ function renderStats() {
   const upcoming = getUpcomingEvents();
   const esCount = upcoming.filter((e) => (e.country_code || "").toUpperCase() === "ES").length;
   const activeBands = (bandsConfig.bands || []).filter((b) => b.active !== false).length;
-  const pastCount = getUnifiedPastHistory().length;
+  const europeCount = upcoming.filter((e) => { const cc = (e.country_code || "").toUpperCase(); return cc !== "ES" && EUROPE_CODES.has(cc); }).length;
 
   document.getElementById("stat-upcoming").textContent = upcoming.length;
   document.getElementById("stat-es").textContent = esCount;
   document.getElementById("stat-bands").textContent = activeBands;
-  document.getElementById("stat-history").textContent = pastCount;
+  document.getElementById("stat-europe").textContent = europeCount;
 }
 
-function getDistanceLabel(km) {
-  if (km == null || Number.isNaN(Number(km))) return "";
-  const val = Math.round(Number(km));
-  if (val < 25) return "📍 En Madrid";
-  return `📏 ~${val.toLocaleString("es-ES")} km`;
+function populateEventBandFilter() {
+  const select = document.getElementById("event-band-filter");
+  if (!select) return;
+  const previous = select.value;
+  const bands = [...(bandsConfig.bands || [])].sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "es"));
+  select.innerHTML = '<option value="ALL">🎸 Todos los artistas</option>' +
+    bands.map((band) => `<option value="${escapeHtml(band.id)}">${escapeHtml(band.name)}</option>`).join("");
+  if (bands.some((band) => band.id === previous)) select.value = previous;
 }
 
 function renderEvents() {
   const q = document.getElementById("search-input").value.trim().toLowerCase();
   const region = document.getElementById("region-filter").value;
+  const artist = document.getElementById("event-band-filter")?.value || "ALL";
   const status = document.getElementById("status-filter").value;
-  const sortMode = (document.getElementById("sort-filter") && document.getElementById("sort-filter").value) || "proximity";
+  const sortMode = (document.getElementById("sort-filter") && document.getElementById("sort-filter").value) || "date";
   const today = new Date(todayIso() + "T00:00:00");
+  const favoriteOnly = document.getElementById("favorites-only")?.checked || false;
 
   const filtered = getUpcomingEvents().filter((ev) => {
+    if (favoriteOnly && !favorites.events.has(ev.event_key)) return false;
+    if (artist !== "ALL" && ev.band_id !== artist) return false;
     if (status !== "ALL" && ev.status !== status) return false;
     const cc = (ev.country_code || "").toUpperCase();
     if (region === "ES" && cc !== "ES") return false;
@@ -430,12 +655,6 @@ function renderEvents() {
     }
     return true;
   }).sort((a, b) => {
-    if (sortMode === "proximity") {
-      const da = a.distance_madrid_km != null ? Number(a.distance_madrid_km) : 999999;
-      const db = b.distance_madrid_km != null ? Number(b.distance_madrid_km) : 999999;
-      if (da !== db) return da - db;
-      return (a.date_local || "9999-99-99").localeCompare(b.date_local || "9999-99-99");
-    }
     if (sortMode === "price") {
       const pa = a.price_min != null ? Number(a.price_min) : 999999;
       const pb = b.price_min != null ? Number(b.price_min) : 999999;
@@ -468,6 +687,7 @@ function renderEvents() {
       ? `<a class="btn-link btn-secondary" href="${escapeHtml(calUrl)}" target="_blank" rel="noopener">📅 Calendario</a>`
       : "";
     const shareBtn = `<button type="button" class="btn-link btn-secondary btn-share" data-share-key="${escapeHtml(ev.event_key)}">📤 Compartir</button>`;
+    const favoriteBtn = `<button type="button" class="btn-link btn-secondary favorite-toggle ${favorites.events.has(ev.event_key) ? "is-favorite" : ""}" data-favorite-event="${escapeHtml(ev.event_key)}" aria-pressed="${favorites.events.has(ev.event_key)}">${favorites.events.has(ev.event_key) ? "★ Guardado" : "☆ Favorito"}</button>`;
     const srcBtn = ev.source_url
       ? `<a class="btn-link btn-secondary" href="${escapeHtml(ev.source_url)}" target="_blank" rel="noopener">Fuente (${escapeHtml(ev.source_type || "web")})</a>`
       : "";
@@ -485,7 +705,6 @@ function renderEvents() {
           <div class="card-head">
             <h2 class="band-name">${escapeHtml(ev.band_name)}</h2>
             <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;">
-              ${getDistanceLabel(ev.distance_madrid_km) ? `<span class="badge badge-dist">${escapeHtml(getDistanceLabel(ev.distance_madrid_km))}</span>` : ""}
               ${countdown ? `<span class="countdown-pill">${escapeHtml(countdown)}</span>` : ""}
               <span class="badge badge-${escapeHtml(st)}">${escapeHtml(st)}</span>
             </div>
@@ -494,12 +713,13 @@ function renderEvents() {
           ${ev.time_local ? `<p class="meta">🕒 Hora local: <strong>${escapeHtml(ev.time_local)}</strong></p>` : ""}
           ${ev.price_text ? `<span class="price-pill">💶 ${escapeHtml(ev.price_text)}</span>` : ""}
           ${ev.raw_evidence ? `<div class="evidence">${escapeHtml(ev.raw_evidence)}</div>` : ""}
-          <div class="card-actions">${ticketBtn}${mapBtn}${calBtn}${shareBtn}${srcBtn}</div>
+          <div class="card-actions">${ticketBtn}${mapBtn}${calBtn}${shareBtn}${favoriteBtn}${srcBtn}</div>
         </div>
       </article>
     `;
   }).join("");
 
+  container.querySelectorAll("[data-favorite-event]").forEach((btn) => btn.addEventListener("click", () => toggleFavorite("events", btn.dataset.favoriteEvent)));
   container.querySelectorAll("[data-share-key]").forEach((btn) => {
     btn.addEventListener("click", () => shareEvent(btn.dataset.shareKey));
   });
@@ -577,10 +797,13 @@ function renderBands() {
     return true;
   });
 
-  info.textContent = `Mostrando ${filtered.length} de ${bands.length} banda(s) vigiladas`;
+  const activeCount = bands.filter((b) => b.active !== false).length;
+  const pausedCount = bands.length - activeCount;
+  info.textContent = `Mostrando ${filtered.length} de ${bands.length} bandas · ${activeCount} activas · ${pausedCount} pausadas`;
 
   const bandCards = filtered.map((b) => {
     const active = b.active !== false;
+    const isFavorite = favorites.bands.has(b.id);
     const countries = getBandPreferredCountries(b);
     const genres = b.genres || [];
     const upcomingCount = getUpcomingEvents(b.id).length;
@@ -605,7 +828,7 @@ function renderBands() {
             <h2 class="band-name">${escapeHtml(b.name)}</h2>
             <small class="muted">${b.origin ? `${escapeHtml(b.origin)} · ` : ""}Prioridad: <strong>${escapeHtml(b.priority || "normal")}</strong></small>
           </div>
-          <span class="badge ${active ? "badge-announced" : "badge-postponed"}">${active ? "Activa" : "Pausada"}</span>
+          <div class="band-card-badges"><span class="badge ${active ? "badge-announced" : "badge-postponed"}">${active ? "Activa" : "Pausada"}</span><button type="button" class="favorite-toggle ${isFavorite ? "is-favorite" : ""}" data-favorite-band="${escapeHtml(b.id)}" aria-pressed="${isFavorite}">${isFavorite ? "★" : "☆"}</button></div>
         </div>
 
         <div class="band-tags-row">${genreTagsHtml}${countryTagsHtml}</div>
@@ -634,6 +857,7 @@ function renderBands() {
 
   container.innerHTML = (bandCards || `<div class="empty">Ninguna banda coincide con tu búsqueda o tags seleccionados.</div>`) + promCard;
 
+  container.querySelectorAll("[data-favorite-band]").forEach((btn) => btn.addEventListener("click", () => toggleFavorite("bands", btn.dataset.favoriteBand)));
   container.querySelectorAll("[data-open-band]").forEach((btn) => {
     btn.addEventListener("click", () => openBandModal(btn.dataset.openBand));
   });
@@ -665,6 +889,16 @@ function populateHistoryFilters() {
   const countries = Array.from(new Set(items.map((i) => i.country_code).filter(Boolean))).sort();
   countrySel.innerHTML = `<option value="ALL">Todos los países</option>` +
     countries.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+}
+
+function renderFavorites() {
+  const container = document.getElementById("favorites-list");
+  if (!container) return;
+  const bands = (bandsConfig.bands || []).filter((b) => favorites.bands.has(b.id));
+  const events = allEvents.filter((e) => favorites.events.has(e.event_key)).sort((a, b) => (a.date_local || "").localeCompare(b.date_local || ""));
+  container.innerHTML = `<section class="favorites-section"><h2>Artistas favoritos (${bands.length})</h2>${bands.length ? bands.map((b) => `<button class="favorite-row" data-favorite-open="${escapeHtml(b.id)}"><strong>${escapeHtml(b.name)}</strong><span>Ver ficha →</span></button>`).join("") : `<p class="muted">Marca artistas con ☆ en la sección Bandas.</p>`}</section><section class="favorites-section"><h2>Conciertos guardados (${events.length})</h2>${events.length ? events.map((e) => `<article class="card"><strong>${escapeHtml(e.band_name)}</strong><p class="meta">${escapeHtml(e.date_local)} · ${escapeHtml(e.venue || e.city)} · ${escapeHtml(e.city)} · ${e.date_local < todayIso() ? "Pasado" : "Próximo"}</p><button class="favorite-toggle is-favorite" data-favorite-event="${escapeHtml(e.event_key)}">★ Quitar</button></article>`).join("") : `<p class="muted">Guarda conciertos con ☆ en la agenda.</p>`}</section>`;
+  container.querySelectorAll("[data-favorite-open]").forEach((b) => b.addEventListener("click", () => openBandModal(b.dataset.favoriteOpen)));
+  container.querySelectorAll("[data-favorite-event]").forEach((b) => b.addEventListener("click", () => toggleFavorite("events", b.dataset.favoriteEvent)));
 }
 
 function renderHistory() {
@@ -733,12 +967,127 @@ function renderQuotaBars(entries) {
   }).join("");
 }
 
+function renderSourceHealth() {
+  const health = statusInfo.source_health || {};
+  const rows = [];
+  for (const [entityId, sources] of Object.entries(health)) {
+    for (const [sourceId, record] of Object.entries(sources || {})) {
+      rows.push({ entityId, sourceId, ...(record || {}) });
+    }
+  }
+  rows.sort((a, b) => String(b.last_attempt_at || "").localeCompare(String(a.last_attempt_at || "")));
+  if (!rows.length) {
+    return '<p class="muted">Aún no hay diagnósticos de fuentes. Se rellenarán tras la próxima ejecución.</p>';
+  }
+  return `<div class="source-health-list">${rows.slice(0, 20).map((row) => {
+    const failed = row.status === "error";
+    const partial = row.status === "partial";
+    const label = failed ? "Error" : partial ? "Parcial" : "Consulta completada";
+    const detail = (failed || partial)
+      ? (row.last_error || "Consulta pendiente de reintento")
+      : `${Number(row.events_found || 0)} eventos coincidentes`;
+    const when = row.last_attempt_at ? new Date(row.last_attempt_at).toLocaleString("es-ES") : "Sin fecha";
+    return `
+      <div class="quota-row">
+        <div class="quota-head">
+          <strong>${escapeHtml(row.entityId)} · ${escapeHtml(row.sourceId)}</strong>
+          <span class="badge ${failed ? "badge-cancelled" : "badge-info"}">${label}</span>
+        </div>
+        <div class="muted">${escapeHtml(detail)} · ${escapeHtml(when)} · ${Number(row.duration_seconds || 0).toFixed(1)} s</div>
+      </div>
+    `;
+  }).join("")}</div>`;
+}
+
+function renderAIDiagnostics() {
+  const ai = statusInfo.ai_diagnostics || {};
+  const providers = Object.entries(ai.providers || {});
+  const readiness = ai.provider_readiness || {};
+  const readinessLabels = Object.entries(readiness).map(([name, item]) => {
+    const enabled = item && item.enabled;
+    const ready = name === "ollama"
+      ? Boolean(enabled && item.available)
+      : Boolean(enabled && (item.key_present || item.credentials_present) && item.quota_available && !item.cooldown_active);
+    const reason = !enabled ? "desactivado"
+      : item.cooldown_active ? "en espera"
+      : !(item.key_present || item.credentials_present || name === "ollama") ? "credenciales ausentes"
+      : !item.quota_available ? "cuota agotada"
+      : ready ? "listo" : "no disponible";
+    return `${name}: ${reason}`;
+  });
+  if (!Number(ai.attempts || 0) && !Number(ai.provider_failures || 0)) {
+    return '<p class="muted">Sin actividad de extracción IA registrada en la última ejecución.</p>';
+  }
+  return `
+    <div class="quota-row">
+      <div class="quota-head"><strong>Extracciones intentadas</strong><span>${Number(ai.attempts || 0)}</span></div>
+      <div class="quota-head"><strong>Respuestas con eventos</strong><span>${Number(ai.valid_responses || 0)}</span></div>
+      <div class="quota-head"><strong>Respuestas vacías válidas</strong><span>${Number(ai.empty_responses || 0)}</span></div>
+      <div class="quota-head"><strong>Fallos / proveedor no disponible</strong><span>${Number(ai.provider_failures || 0)}</span></div>
+      <div class="muted">Proveedores: ${providers.length ? providers.map(([name, count]) => `${escapeHtml(name)} (${Number(count)})`).join(", ") : "ninguno"} · Último: ${escapeHtml(ai.last_provider || "ninguno")}</div>
+      <div class="muted">Último error: ${escapeHtml(ai.last_error || "ninguno")}</div>
+      <div class="muted">Errores por proveedor: ${Object.entries(ai.provider_errors || {}).map(([name, count]) => `${escapeHtml(name)} (${Number(count)})`).join(", ") || "ninguno"}</div>
+      <div class="muted">Disponibilidad: ${readinessLabels.length ? readinessLabels.map(escapeHtml).join(" · ") : "sin instantánea"}</div>
+      <div class="muted">Modelo Ollama: ${escapeHtml(ai.ollama_model_used || "no registrado")} · Tokens evaluados: ${Number(ai.ollama_eval_tokens || 0)} · Segundas pasadas: ${Number(ai.followup_passes || 0)}</div>
+    </div>
+  `;
+}
+
+function renderRunOverview() {
+  const health = statusInfo.source_health || {};
+  const records = [];
+  for (const [entityId, sources] of Object.entries(health)) {
+    for (const [sourceId, record] of Object.entries(sources || {})) {
+      if (record && typeof record === "object") records.push({ entityId, sourceId, ...record });
+    }
+  }
+  const lastRun = statusInfo.last_run_at
+    ? new Date(statusInfo.last_run_at).toLocaleString("es-ES")
+    : "Sin ejecuciones registradas";
+  const counts = records.reduce((acc, row) => {
+    const key = ["completed", "partial", "error"].includes(row.status) ? row.status : "unknown";
+    acc[key] += 1;
+    return acc;
+  }, { completed: 0, partial: 0, error: 0, unknown: 0 });
+  const latest = records.reduce((value, row) => {
+    const stamp = Date.parse(row.last_attempt_at || "") || 0;
+    return stamp > value ? stamp : value;
+  }, 0);
+  const age = latest ? Math.max(0, Math.floor((Date.now() - latest) / 3600000)) : null;
+  return `
+    <article class="card radar-overview">
+      <div class="card-head"><h2 class="band-name">Estado del radar</h2><span class="badge ${counts.error ? "badge-cancelled" : counts.partial ? "badge-info" : "badge-announced"}">${counts.error ? "Revisar errores" : counts.partial ? "Parciales" : "Sin errores registrados"}</span></div>
+      <div class="radar-metrics">
+        <div><strong>${records.length}</strong><span>Registros de fuentes</span></div>
+        <div><strong>${counts.completed}</strong><span>Completadas</span></div>
+        <div><strong>${counts.partial}</strong><span>Parciales</span></div>
+        <div><strong>${counts.error}</strong><span>Errores</span></div>
+      </div>
+      <p class="meta">Última ejecución publicada: <strong>${escapeHtml(lastRun)}</strong></p>
+      <p class="meta">${age === null ? "Todavía no hay intentos de fuente registrados." : `Último intento de fuente hace ${age} h.`}</p>
+      <p class="muted">Los contadores de fuentes representan los últimos estados guardados por entidad/fuente; no equivalen necesariamente a las llamadas de una sola ejecución.</p>
+    </article>
+  `;
+}
+
 function renderQuotas() {
   const container = document.getElementById("quotas-list");
   const daily = Object.entries((statusInfo.quotas && statusInfo.quotas.daily) || {});
   const monthly = Object.entries((statusInfo.quotas && statusInfo.quotas.monthly) || {});
 
   container.innerHTML = `
+    ${renderRunOverview()}
+    <article class="card">
+      <div class="card-head">
+        <h2 class="band-name">Diagnóstico de fuentes</h2>
+        <span class="badge badge-info">Últimas 20 consultas</span>
+      </div>
+      ${renderSourceHealth()}
+    </article>
+    <article class="card">
+      <div class="card-head"><h2 class="band-name">Diagnóstico de IA</h2><span class="badge badge-info">Última ejecución</span></div>
+      ${renderAIDiagnostics()}
+    </article>
     <article class="card">
       <div class="card-head">
         <h2 class="band-name">Cuotas Diarias (topes gratis)</h2>

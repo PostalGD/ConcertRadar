@@ -12,13 +12,17 @@ from __future__ import annotations
 
 import hashlib
 import math
+from pathlib import Path
 import re
+import threading
+import time
 import unicodedata
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, quote_plus, urlparse
 from urllib.robotparser import RobotFileParser
 
 import requests
+from src.http_client import request_get
 
 # Coordenadas de referencia: Madrid (Puerta del Sol)
 MADRID_COORDS = (40.4168, -3.7038)
@@ -144,7 +148,11 @@ EUROPEAN_COUNTRIES = {
 TOUR_KEYWORDS = (
     "tour", "tickets", "concierto", "conciertos", "concert", "concerts",
     "show", "shows", "gira", "entradas", "fecha", "fechas", "live",
-    "europe", "europa", "madrid", "barcelona", "2026", "2027", "2028",
+    "europe", "europa", "madrid", "barcelona",
+    "2026", "2027", "2028", "2029", "2030", "2031", "2032", "2033", "2034", "2035",
+    # Regional-language terms used in international concert announcements.
+    "konzert", "konzerte", "tournée", "concerts", "ライブ", "公演", "コンサート",
+    "투어", "공연", "콘서트",
 )
 
 USER_AGENT = "RadarConciertosBot/1.0 (personal non-commercial)"
@@ -301,25 +309,79 @@ def clean_google_redirect(url: str) -> str:
     return url
 
 
-def check_robots_txt(url: str, timeout: int = 8) -> bool:
-    """
-    Comprueba robots.txt antes de leer una web oficial.
-    Si no existe robots.txt (404), permite la lectura; si prohíbe explícitamente, devuelve False.
-    """
+_ROBOTS_CACHE: dict[str, tuple[float, str, RobotFileParser | None]] = {}
+_ROBOTS_CACHE_LOCK = threading.Lock()
+_ROBOTS_ORIGIN_LOCKS: dict[str, threading.Lock] = {}
+_ROBOTS_CACHE_TTL_SECONDS = 6 * 60 * 60
+_ROBOTS_FAILURE_TTL_SECONDS = 15 * 60
+
+
+def check_robots_txt_status(url: str, timeout: int = 8) -> str:
+    """Return allowed, blocked, or unavailable; cache one robots policy per origin."""
+    origin = ""
     try:
         parsed = urlparse(url)
-        robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
-        resp = requests.get(robots_url, headers={"User-Agent": USER_AGENT}, timeout=timeout)
-        if resp.status_code == 404:
-            return True
-        if resp.status_code >= 400:
-            return True
-        rp = RobotFileParser()
-        rp.parse(resp.text.splitlines())
-        return rp.can_fetch(USER_AGENT, url)
-    except Exception:
-        return True
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+        robots_url = f"{origin}/robots.txt"
 
+        # Use a per-origin lock: parallel URLs on one site share one robots fetch,
+        # while unrelated domains can still be checked concurrently.
+        with _ROBOTS_CACHE_LOCK:
+            origin_lock = _ROBOTS_ORIGIN_LOCKS.setdefault(origin, threading.Lock())
+
+        with origin_lock:
+            now = time.monotonic()
+            with _ROBOTS_CACHE_LOCK:
+                cached = _ROBOTS_CACHE.get(origin)
+            if cached and cached[0] > now:
+                _expires, status, parser = cached
+                if status != "allowed" or parser is None:
+                    return status
+                return "allowed" if parser.can_fetch(USER_AGENT, url) else "blocked"
+
+            response = request_get(
+                robots_url,
+                headers={"User-Agent": USER_AGENT},
+                timeout=timeout,
+            )
+            if response.status_code == 404 or (
+                400 <= response.status_code < 500
+                and response.status_code not in {401, 403, 429}
+            ):
+                cache_value = (now + _ROBOTS_CACHE_TTL_SECONDS, "allowed", None)
+                with _ROBOTS_CACHE_LOCK:
+                    _ROBOTS_CACHE[origin] = cache_value
+                return "allowed"
+            if response.status_code in {401, 403, 429}:
+                cache_value = (now + _ROBOTS_CACHE_TTL_SECONDS, "blocked", None)
+                with _ROBOTS_CACHE_LOCK:
+                    _ROBOTS_CACHE[origin] = cache_value
+                return "blocked"
+            if response.status_code >= 500:
+                cache_value = (now + _ROBOTS_FAILURE_TTL_SECONDS, "unavailable", None)
+                with _ROBOTS_CACHE_LOCK:
+                    _ROBOTS_CACHE[origin] = cache_value
+                return "unavailable"
+
+            parser = RobotFileParser()
+            parser.parse(response.text.splitlines())
+            cache_value = (now + _ROBOTS_CACHE_TTL_SECONDS, "allowed", parser)
+            with _ROBOTS_CACHE_LOCK:
+                _ROBOTS_CACHE[origin] = cache_value
+            return "allowed" if parser.can_fetch(USER_AGENT, url) else "blocked"
+    except Exception:
+        if origin:
+            with _ROBOTS_CACHE_LOCK:
+                _ROBOTS_CACHE[origin] = (
+                    time.monotonic() + _ROBOTS_FAILURE_TTL_SECONDS,
+                    "unavailable",
+                    None,
+                )
+        return "unavailable"
+
+def check_robots_txt(url: str, timeout: int = 8) -> bool:
+    """Compatibility wrapper: only an explicit allowed policy permits fetching."""
+    return check_robots_txt_status(url, timeout) == "allowed"
 
 def deduplicate_and_merge_events(
     existing_events: list[dict],
@@ -391,3 +453,126 @@ def deduplicate_and_merge_events(
 
     merged = sorted(by_key.values(), key=lambda e: (e.get("distance_madrid_km") if e.get("distance_madrid_km") is not None else 999999.0, e.get("date_local") or "9999-99-99", e.get("band_name") or ""))
     return merged, newly_added
+
+
+def _ical_escape(value: object) -> str:
+    """Escapa texto según RFC 5545 para propiedades iCalendar TEXT."""
+    text = str(value or "")
+    text = text.replace("\\", "\\\\")
+    text = text.replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\n")
+    return text.replace(";", "\\;").replace(",", "\\,")
+
+
+def _fold_ical_line(line: str) -> str:
+    """Pliega líneas a un máximo de 75 octetos UTF-8 (RFC 5545, sección 3.1)."""
+    chunks: list[str] = []
+    current = ""
+    current_bytes = 0
+    for char in line:
+        char_bytes = len(char.encode("utf-8"))
+        if current_bytes + char_bytes > 75:
+            chunks.append(current)
+            current = " " + char
+            current_bytes = 1 + char_bytes
+        else:
+            current += char
+            current_bytes += char_bytes
+    chunks.append(current)
+    return "\r\n".join(chunks)
+
+
+def render_ics_calendar(events: list[dict]) -> str:
+    """Construye el calendario iCalendar en memoria para publicarlo en un lote."""
+    from datetime import date, datetime, timezone
+
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Radar de Conciertos//ES",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+    ]
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+    for event in events or []:
+        raw_date = str(event.get("date_local") or "").strip()
+        try:
+            event_date = date.fromisoformat(raw_date)
+        except ValueError:
+            continue
+        if event_date.isoformat() != raw_date:
+            continue
+
+        event_lines = ["BEGIN:VEVENT"]
+        event_key = str(event.get("event_key") or "|".join((
+            str(event.get("band_id") or "unknown"),
+            raw_date,
+            str(event.get("city") or "unknown"),
+            str(event.get("venue") or ""),
+        )))
+        uid = hashlib.sha256(event_key.encode("utf-8")).hexdigest()
+        event_lines.append(f"UID:{uid}@radar-de-conciertos")
+        event_lines.append(f"DTSTAMP:{stamp}")
+
+        raw_time = str(event.get("time_local") or "").strip()
+        if raw_time:
+            parsed_time = None
+            for time_format in ("%H:%M", "%H:%M:%S"):
+                try:
+                    parsed_time = datetime.strptime(raw_time, time_format)
+                    break
+                except ValueError:
+                    continue
+            if parsed_time is None:
+                continue
+            event_lines.append(f"DTSTART:{event_date.strftime('%Y%m%d')}T{parsed_time.strftime('%H%M%S')}")
+        else:
+            event_lines.append(f"DTSTART;VALUE=DATE:{event_date.strftime('%Y%m%d')}")
+
+        summary = event.get("band_name") or event.get("band_id") or "Concierto"
+        event_lines.append(f"SUMMARY:{_ical_escape(summary)}")
+        location_parts = [event.get("venue"), event.get("venue_address"), event.get("city"), event.get("country_code")]
+        location = ", ".join(str(part).strip() for part in location_parts if part and str(part).strip())
+        if location:
+            event_lines.append(f"LOCATION:{_ical_escape(location)}")
+
+        description_parts = []
+        if event.get("status"):
+            description_parts.append(f"Estado: {event['status']}")
+        if event.get("price_text"):
+            description_parts.append(f"Precio: {event['price_text']}")
+        if event.get("ticket_url"):
+            description_parts.append(f"Entradas: {event['ticket_url']}")
+        elif event.get("source_url"):
+            description_parts.append(f"Fuente: {event['source_url']}")
+        if description_parts:
+            event_lines.append(f"DESCRIPTION:{_ical_escape(chr(10).join(description_parts))}")
+        event_lines.append("END:VEVENT")
+        lines.extend(event_lines)
+
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(_fold_ical_line(line) for line in lines) + "\r\n"
+
+
+def export_ics_calendar(events: list[dict], output_path: str | Path) -> None:
+    """Exporta un calendario iCalendar mediante reemplazo atómico individual."""
+    import os
+    import tempfile
+
+    target = Path(output_path)
+    content = render_ics_calendar(events)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp_name = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="", dir=target.parent,
+            prefix=f".{target.name}.", suffix=".tmp", delete=False,
+        ) as temp_file:
+            temp_name = temp_file.name
+            temp_file.write(content)
+            temp_file.flush()
+            os.fsync(temp_file.fileno())
+        os.replace(temp_name, target)
+    finally:
+        if temp_name and os.path.exists(temp_name):
+            os.unlink(temp_name)

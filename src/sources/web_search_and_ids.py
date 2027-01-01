@@ -63,10 +63,13 @@ def enrich_setlistfm_history(band: dict, state: dict, quota: QuotaManager) -> bo
     api_key = os.getenv("SETLISTFM_API_KEY")
     ext_ids = band.setdefault("external_ids", {})
     mbid = ext_ids.get("setlistfm_mbid") or ext_ids.get("musicbrainz_mbid")
-    if not api_key or not mbid:
+    if not api_key or not mbid or not quota.can_use("setlistfm"):
         return False
 
     try:
+        # Count before sending so timeouts and server errors cannot be retried
+        # without consuming the project's conservative request budget.
+        quota.record_usage("setlistfm")
         resp = requests.get(
             f"https://api.setlist.fm/rest/1.0/artist/{mbid}/setlists",
             params={"p": 1},
@@ -77,10 +80,10 @@ def enrich_setlistfm_history(band: dict, state: dict, quota: QuotaManager) -> bo
             },
             timeout=12,
         )
-        quota.mark_checked(band["id"], "setlistfm")
         if resp.status_code != 200:
             return False
         data = resp.json()
+        quota.mark_checked(band["id"], "setlistfm")
         setlists = data.get("setlist") or []
         history_items: list[dict[str, Any]] = []
         seen_keys: set[str] = set()
@@ -123,17 +126,20 @@ def _parse_search_snippets_with_ai(
     source_url: str,
     watch_regions: list[str],
     ai_router: FreeAIRouter,
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], bool]:
+    """Return events and whether the search result was safely processed."""
     if not snippets_text or is_excluded(snippets_text, band.get("exclude_keywords")):
-        return []
+        return [], True
     if not has_tour_keywords(snippets_text):
-        return []
+        return [], True
 
-    ai_events, _ = ai_router.extract_events_from_text(
+    ai_events, provider = ai_router.extract_events_from_text(
         band_name=band["name"],
         raw_text=snippets_text,
         exclude_keywords=band.get("exclude_keywords"),
     )
+    if provider is None:
+        return [], False
     results: list[dict[str, Any]] = []
     for item in ai_events:
         if not item.get("date_local") or not item.get("city"):
@@ -164,7 +170,39 @@ def _parse_search_snippets_with_ai(
             "first_seen_at": utc_now_iso(),
             "notified": False,
         })
-    return results
+    return results, True
+
+
+def _tavily_free_tier_enabled() -> bool:
+    return os.getenv("TAVILY_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _serpapi_free_tier_enabled() -> bool:
+    return os.getenv("SERPAPI_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _serpapi_free_plan_has_quota(api_key: str) -> bool:
+    """Fail closed unless SerpApi confirms an active $0 Free plan and remaining searches."""
+    try:
+        response = requests.get(
+            "https://serpapi.com/account.json",
+            params={"api_key": api_key},
+            timeout=8,
+        )
+        if response.status_code != 200:
+            return False
+        account = response.json()
+        plan_name = str(account.get("plan_name") or "").strip().casefold()
+        plan_price = float(account.get("plan_monthly_price", -1))
+        remaining = int(account.get("total_searches_left", 0))
+        return (
+            str(account.get("account_status") or "").casefold() == "active"
+            and plan_name == "free"
+            and plan_price == 0
+            and remaining > 0
+        )
+    except (requests.RequestException, ValueError, TypeError):
+        return False
 
 
 def fetch_tavily_events(
@@ -175,23 +213,22 @@ def fetch_tavily_events(
 ) -> list[dict[str, Any]]:
     """Búsqueda web con Tavily (1.000 créditos/mes gratis)."""
     api_key = os.getenv("TAVILY_API_KEY")
-    if not api_key or not quota.can_use("tavily"):
+    if not _tavily_free_tier_enabled() or not api_key or not quota.can_use("tavily"):
         return []
 
-    query = f'"{band["name"]}" tour OR concert OR concierto Europe 2027'
+    query = f'"{band["name"]}" (tour OR concert OR live OR festival OR tickets OR 公演) dates'
     try:
+        quota.record_usage("tavily")
         resp = requests.post(
             "https://api.tavily.com/search",
+            headers={"Authorization": f"Bearer {api_key}"},
             json={
-                "api_key": api_key,
                 "query": query,
                 "search_depth": "basic",
                 "max_results": 5,
             },
             timeout=15,
         )
-        quota.record_usage("tavily")
-        quota.mark_checked(band["id"], "tavily")
         if resp.status_code != 200:
             return []
         results = resp.json().get("results") or []
@@ -199,11 +236,14 @@ def fetch_tavily_events(
         return []
 
     snippets = "\n".join(
-        f"- {r.get('title', '')} ({r.get('url', '')}): {r.get('content', '')[:350]}"
+        f"- {r.get('title', '')} ({r.get('url', '')}): {r.get('snippet', '')[:350]}"
         for r in results
     )
     first_url = results[0].get("url", "https://tavily.com") if results else "https://tavily.com"
-    return _parse_search_snippets_with_ai(band, snippets, first_url, watch_regions, ai_router)
+    events, processed = _parse_search_snippets_with_ai(band, snippets, first_url, watch_regions, ai_router)
+    if processed:
+        quota.mark_checked(band["id"], "tavily")
+    return events
 
 
 def fetch_tinysearch_events(
@@ -217,16 +257,17 @@ def fetch_tinysearch_events(
     if not api_key or not quota.can_use("tinyfetch"):
         return []
 
-    query = f'"{band["name"]}" tour OR concert OR concierto 2027'
+    query = f'"{band["name"]}" (tour OR concert OR live OR festival OR tickets OR 公演) dates'
     try:
-        resp = requests.post(
-            "https://api.tinyfish.io/v1/search",
-            headers={"Authorization": f"Bearer {api_key}"},
-            json={"query": query, "num_results": 5},
+        quota.record_usage("tinyfetch")
+        # TinyFish's current TinySearch API is a GET endpoint at
+        # api.search.tinyfish.ai and authenticates with X-API-Key.
+        resp = requests.get(
+            "https://api.search.tinyfish.ai",
+            headers={"X-API-Key": api_key},
+            params={"query": query, "location": "US", "language": "en"},
             timeout=15,
         )
-        quota.record_usage("tinyfetch")
-        quota.mark_checked(band["id"], "tinysearch")
         if resp.status_code != 200:
             return []
         results = resp.json().get("results") or []
@@ -238,7 +279,10 @@ def fetch_tinysearch_events(
         for r in results
     )
     first_url = results[0].get("url", "https://tinyfish.io") if results else "https://tinyfish.io"
-    return _parse_search_snippets_with_ai(band, snippets, first_url, watch_regions, ai_router)
+    events, processed = _parse_search_snippets_with_ai(band, snippets, first_url, watch_regions, ai_router)
+    if processed:
+        quota.mark_checked(band["id"], "tinysearch")
+    return events
 
 
 def fetch_serpapi_events(
@@ -249,18 +293,17 @@ def fetch_serpapi_events(
 ) -> list[dict[str, Any]]:
     """Chequeo semanal de respaldo con SerpApi (250 búsquedas/mes gratis)."""
     api_key = os.getenv("SERPAPI_API_KEY")
-    if not api_key or not quota.can_use("serpapi"):
+    if not _serpapi_free_tier_enabled() or not api_key or not quota.can_use("serpapi") or not _serpapi_free_plan_has_quota(api_key):
         return []
 
-    query = f'"{band["name"]}" (tour OR concert OR concierto) 2027'
+    query = f'"{band["name"]}" (tour OR concert OR live OR festival OR tickets OR 公演) dates'
     try:
+        quota.record_usage("serpapi")
         resp = requests.get(
             "https://serpapi.com/search.json",
             params={"q": query, "api_key": api_key, "num": 5, "engine": "google"},
             timeout=15,
         )
-        quota.record_usage("serpapi")
-        quota.mark_checked(band["id"], "serpapi")
         if resp.status_code != 200:
             return []
         results = resp.json().get("organic_results") or []
@@ -272,4 +315,7 @@ def fetch_serpapi_events(
         for r in results
     )
     first_url = results[0].get("link", "https://google.com") if results else "https://google.com"
-    return _parse_search_snippets_with_ai(band, snippets, first_url, watch_regions, ai_router)
+    events, processed = _parse_search_snippets_with_ai(band, snippets, first_url, watch_regions, ai_router)
+    if processed:
+        quota.mark_checked(band["id"], "serpapi")
+    return events

@@ -1,0 +1,120 @@
+from pathlib import Path
+import re
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_every_pwa_tab_has_matching_accessible_panel():
+    html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    tabs = []
+    for attributes in re.findall(r"<button\b([^>]*)>", html):
+        if 'role="tab"' not in attributes:
+            continue
+        button_id = re.search(r'\bid="(tab-button-[^"]+)"', attributes)
+        panel_id = re.search(r'\baria-controls="([^"]+)"', attributes)
+        if button_id and panel_id:
+            tabs.append((button_id.group(1), panel_id.group(1)))
+    assert len(tabs) == 5
+    for button_id, panel_id in tabs:
+        assert f'id="{panel_id}"' in html
+        assert f'aria-labelledby="{button_id}"' in html
+
+
+def test_pwa_uses_local_calendar_day_for_event_date_comparisons():
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert "now.getFullYear()" in app
+    assert "now.getMonth() + 1" in app
+    assert "now.getDate()" in app
+    assert 'new Date().toISOString().slice(0, 10)' not in app
+
+
+def test_pwa_data_resources_load_independently():
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert "Promise.allSettled" in app
+    assert 'id="data-load-status"' in (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    assert "Se conserva lo que sí ha cargado." in app
+
+
+def test_service_worker_cache_was_bumped_for_current_pwa():
+    worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+    match = re.search(r'const CACHE_NAME = "([^"]+)"', worker)
+    assert match
+    assert match.group(1) == "radar-conciertos-v10"
+
+def test_pwa_exposes_install_and_connectivity_controls():
+    html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert 'id="install-app"' in html
+    assert 'id="connection-status"' in html
+    assert 'beforeinstallprompt' in app
+    assert 'appinstalled' in app
+    assert 'addEventListener("offline"' in app
+    assert 'addEventListener("online"' in app
+
+
+
+def test_favorites_backup_is_additive_and_size_limited():
+    html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert 'id="export-favorites"' in html
+    assert 'id="import-favorites-trigger"' in html
+    assert 'id="import-favorites-file"' in html
+    assert 'file.size > 1024 * 1024' in app
+    assert 'favorites.bands.add(key)' in app
+    assert 'favorites.events.add(key)' in app
+    assert "schema_version !== 1" in app
+
+
+def test_service_worker_preserves_network_response_when_cache_write_fails():
+    worker = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+    assert "return response;" in worker
+    assert "catch (cacheError)" in worker
+    assert 'request.mode === "navigate"' in worker
+    assert 'caches.match("./index.html")' in worker
+    assert 'status: 503' in worker
+
+
+def test_events_tab_has_dedicated_artist_filter():
+    html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert 'id="event-band-filter"' in html
+    assert "function populateEventBandFilter()" in app
+    assert 'ev.band_id !== artist' in app
+    assert 'addEventListener("change", renderEvents)' in app
+
+
+def test_favorites_import_rolls_back_if_local_storage_write_fails():
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert "return false;" in app
+    assert "const previousBands = new Set(favorites.bands);" in app
+    assert "const previousEvents = new Set(favorites.events);" in app
+    assert 'El navegador no permite guardar cambios.' in app
+
+
+def test_remote_radar_workflow_stays_manual_until_private_persistence_exists():
+    workflow = (ROOT / ".github" / "workflows" / "radar.yml").read_text(encoding="utf-8")
+    assert "workflow_dispatch:" in workflow
+    assert "schedule:" not in workflow
+    assert "contents: write" in workflow
+
+
+def test_runtime_snapshot_tool_never_reads_environment_secrets():
+    source = (ROOT / "scripts" / "runtime_snapshot.py").read_text(encoding="utf-8")
+    assert '".env"' not in source
+    assert "GITHUB_TOKEN" not in source
+    assert "hashlib.sha256" in source
+    assert "commit_file_batch" in source
+    assert "apply: bool = False" in source
+
+
+def test_remote_workflow_uses_locked_private_runtime_runner():
+    workflow = (ROOT / ".github" / "workflows" / "radar.yml").read_text(encoding="utf-8")
+    assert "workflow_dispatch:" in workflow
+    assert "schedule:" not in workflow
+    assert "RADAR_RUNTIME_REPOSITORY: ${{ secrets.RADAR_RUNTIME_REPOSITORY }}" in workflow
+    assert "RADAR_RUNTIME_TOKEN: ${{ secrets.RADAR_RUNTIME_TOKEN }}" in workflow
+    assert "run: python scripts/runtime_remote_run.py" in workflow
+    assert 'OLLAMA_ENABLED: "false"' in workflow
+    assert "GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}" in workflow
+    assert "CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}" in workflow

@@ -8,20 +8,35 @@ Gestor de cuotas y cadencias (state.json):
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 # Topes duros conservadores por debajo del límite oficial gratuito
 DAILY_LIMITS = {
+    # Groq Free organization limit is 100 requests/day; reserve 20 for manual tests
+    # and other projects sharing the same organization.
+    "groq": 80,
+    # Conservative local caps for explicitly enabled free-tier AI providers.
+    "gemini": 80,
+    "cloudflare": 80,
     "ticketmaster": 4500,   # Límite oficial: 5.000/día
     "youtube_units": 9500,  # Límite oficial: 10.000 unidades/día
     "youtube_search": 90,   # Límite oficial: 100 search.list/día
-    "tinyfetch": 900,       # Límite oficial: 1.000 URLs/día
     "resend": 95,           # Límite oficial: 100 correos/día
+    "tinyfetch": 50,         # Conservative project cap; provider free allowance varies.
+    "setlistfm": 50,         # Conservative project cap for weekly historical enrichment.
 }
 
 MONTHLY_LIMITS = {
     "jambase": 950,         # Límite oficial: 1.000/mes (¡cobra 0,05 $/extra!)
     "tavily": 950,          # Límite oficial: 1.000 créditos/mes
     "serpapi": 240,         # Límite oficial: 250 búsquedas/mes
+}
+
+# Google resets these quotas at midnight Pacific; Cloudflare and Ticketmaster use UTC.
+DAILY_RESET_TIMEZONES = {
+    "gemini": "America/Los_Angeles",
+    "youtube_units": "America/Los_Angeles",
+    "youtube_search": "America/Los_Angeles",
 }
 
 
@@ -37,7 +52,8 @@ class QuotaManager:
         self.state.setdefault("page_hashes", {})
         self.state.setdefault("last_checked", {})
         quotas = self.state.setdefault("quotas", {})
-        quotas.setdefault("daily_reset_date", None)
+        quotas.setdefault("daily_reset_date", None)  # Legacy UTC marker retained for compatibility.
+        quotas.setdefault("daily_reset_dates", {})
         quotas.setdefault("monthly_reset_month", None)
         daily = quotas.setdefault("daily_counts", {})
         for k in DAILY_LIMITS:
@@ -46,16 +62,30 @@ class QuotaManager:
         for k in MONTHLY_LIMITS:
             monthly.setdefault(k, 0)
 
-    def _reset_if_needed(self) -> None:
-        now = datetime.now(timezone.utc)
+    def _reset_if_needed(self, now: datetime | None = None) -> None:
+        now = now or datetime.now(timezone.utc)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        now = now.astimezone(timezone.utc)
         today_str = now.strftime("%Y-%m-%d")
         month_str = now.strftime("%Y-%m")
         quotas = self.state["quotas"]
+        reset_dates = quotas.setdefault("daily_reset_dates", {})
 
-        if quotas.get("daily_reset_date") != today_str:
-            quotas["daily_reset_date"] = today_str
-            for k in DAILY_LIMITS:
-                quotas["daily_counts"][k] = 0
+        # Migrate legacy counters without clearing them: a code update must never
+        # grant a second quota window or erase already-recorded usage.
+        for service in DAILY_LIMITS:
+            timezone_name = DAILY_RESET_TIMEZONES.get(service, "UTC")
+            local_date = now.astimezone(ZoneInfo(timezone_name)).strftime("%Y-%m-%d")
+            previous_date = reset_dates.get(service)
+            if previous_date is None:
+                reset_dates[service] = local_date
+            elif previous_date != local_date:
+                quotas["daily_counts"][service] = 0
+                reset_dates[service] = local_date
+
+        # Keep the old marker for compatibility with existing status consumers.
+        quotas["daily_reset_date"] = today_str
 
         if quotas.get("monthly_reset_month") != month_str:
             quotas["monthly_reset_month"] = month_str
@@ -113,4 +143,6 @@ class QuotaManager:
     def mark_checked(self, entity_id: str, source_name: str) -> None:
         """Guarda la fecha/hora actual de revisión para entity_id y source_name."""
         entity_checks = self.state["last_checked"].setdefault(entity_id, {})
-        entity_checks[source_name] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        # Sub-second precision lets _run_source distinguish a fresh acknowledgement
+        # from a previous check that happened in the same wall-clock second.
+        entity_checks[source_name] = datetime.now(timezone.utc).isoformat()
