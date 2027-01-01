@@ -73,3 +73,20 @@ def test_service_worker_preserves_network_response_when_cache_write_fails():
     assert 'request.mode === "navigate"' in worker
     assert 'caches.match("./index.html")' in worker
     assert 'status: 503' in worker
+
+
+def test_events_tab_has_dedicated_artist_filter():
+    html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert 'id="event-band-filter"' in html
+    assert "function populateEventBandFilter()" in app
+    assert 'ev.band_id !== artist' in app
+    assert 'addEventListener("change", renderEvents)' in app
+
+
+def test_favorites_import_rolls_back_if_local_storage_write_fails():
+    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert "return false;" in app
+    assert "const previousBands = new Set(favorites.bands);" in app
+    assert "const previousEvents = new Set(favorites.events);" in app
+    assert 'El navegador no permite guardar cambios.' in app
