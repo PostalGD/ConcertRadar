@@ -846,12 +846,50 @@ function renderAIDiagnostics() {
   `;
 }
 
+function renderRunOverview() {
+  const health = statusInfo.source_health || {};
+  const records = [];
+  for (const [entityId, sources] of Object.entries(health)) {
+    for (const [sourceId, record] of Object.entries(sources || {})) {
+      if (record && typeof record === "object") records.push({ entityId, sourceId, ...record });
+    }
+  }
+  const lastRun = statusInfo.last_run_at
+    ? new Date(statusInfo.last_run_at).toLocaleString("es-ES")
+    : "Sin ejecuciones registradas";
+  const counts = records.reduce((acc, row) => {
+    const key = ["completed", "partial", "error"].includes(row.status) ? row.status : "unknown";
+    acc[key] += 1;
+    return acc;
+  }, { completed: 0, partial: 0, error: 0, unknown: 0 });
+  const latest = records.reduce((value, row) => {
+    const stamp = Date.parse(row.last_attempt_at || "") || 0;
+    return stamp > value ? stamp : value;
+  }, 0);
+  const age = latest ? Math.max(0, Math.floor((Date.now() - latest) / 3600000)) : null;
+  return `
+    <article class="card radar-overview">
+      <div class="card-head"><h2 class="band-name">Estado del radar</h2><span class="badge ${counts.error ? "badge-cancelled" : counts.partial ? "badge-info" : "badge-announced"}">${counts.error ? "Revisar errores" : counts.partial ? "Parciales" : "Sin errores registrados"}</span></div>
+      <div class="radar-metrics">
+        <div><strong>${records.length}</strong><span>Registros de fuentes</span></div>
+        <div><strong>${counts.completed}</strong><span>Completadas</span></div>
+        <div><strong>${counts.partial}</strong><span>Parciales</span></div>
+        <div><strong>${counts.error}</strong><span>Errores</span></div>
+      </div>
+      <p class="meta">Última ejecución publicada: <strong>${escapeHtml(lastRun)}</strong></p>
+      <p class="meta">${age === null ? "Todavía no hay intentos de fuente registrados." : `Último intento de fuente hace ${age} h.`}</p>
+      <p class="muted">Los contadores de fuentes representan los últimos estados guardados por entidad/fuente; no equivalen necesariamente a las llamadas de una sola ejecución.</p>
+    </article>
+  `;
+}
+
 function renderQuotas() {
   const container = document.getElementById("quotas-list");
   const daily = Object.entries((statusInfo.quotas && statusInfo.quotas.daily) || {});
   const monthly = Object.entries((statusInfo.quotas && statusInfo.quotas.monthly) || {});
 
   container.innerHTML = `
+    ${renderRunOverview()}
     <article class="card">
       <div class="card-head">
         <h2 class="band-name">Diagnóstico de fuentes</h2>
