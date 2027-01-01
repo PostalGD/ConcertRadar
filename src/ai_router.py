@@ -22,7 +22,7 @@ from typing import Any
 import requests
 
 ZERO_COST_MODE = True  # Hard stop for paid-risk providers; free tiers require explicit opt-in.
-GROQ_FREE_TIER_ENABLED = True
+GROQ_FREE_TIER_ENABLED = os.getenv("GROQ_FREE_TIER_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
 GROQ_MODEL = "openai/gpt-oss-120b"
 GROQ_MIN_REQUEST_INTERVAL_SECONDS = 10.0  # 6 RPM; keeps worst-case prompt + completion within the 8K TPM ceiling.
 GROQ_MAX_INPUT_CHARS = 2500
@@ -33,17 +33,16 @@ GROQ_MAX_COMPLETION_TOKENS = 400
 # The user has explicitly approved Gemini Free as a fallback. It is enabled by
 # default only when a key is present; an explicit false in .env still disables it.
 GEMINI_FREE_TIER_ENABLED = os.getenv(
-    "GEMINI_FREE_TIER_ENABLED", "true"
+    "GEMINI_FREE_TIER_ENABLED", "false"
 ).strip().lower() in {"1", "true", "yes", "on"}
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 GEMINI_MIN_REQUEST_INTERVAL_SECONDS = 4.0
 GEMINI_MAX_INPUT_CHARS = 6000
 GEMINI_MAX_COMPLETION_TOKENS = 700
 
-# Enable Cloudflare only when credentials exist; an explicit false remains authoritative.
+# Cloudflare is opt-in: credentials alone never activate network usage.
 CLOUDFLARE_FREE_TIER_ENABLED = os.getenv(
-    "CLOUDFLARE_FREE_TIER_ENABLED",
-    "true" if os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN") else "false",
+    "CLOUDFLARE_FREE_TIER_ENABLED", "false"
 ).strip().lower() in {"1", "true", "yes", "on"}
 CLOUDFLARE_MODEL = "@cf/zai-org/glm-4.7-flash"
 CLOUDFLARE_MIN_REQUEST_INTERVAL_SECONDS = 0.5
@@ -70,14 +69,7 @@ def _gemini_free_tier_enabled() -> bool:
 
 
 def _cloudflare_free_tier_enabled() -> bool:
-    raw = os.getenv("CLOUDFLARE_FREE_TIER_ENABLED")
-    if raw is not None:
-        return raw.strip().lower() in {"1", "true", "yes", "on"}
-    # Credentials are an implicit opt-in only when no explicit flag is supplied.
-    return bool(
-        os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
-        and os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
-    )
+    return _env_flag("CLOUDFLARE_FREE_TIER_ENABLED", CLOUDFLARE_FREE_TIER_ENABLED)
 
 
 def _groq_free_tier_enabled() -> bool:
@@ -392,7 +384,7 @@ class FreeAIRouter:
     def text_extraction_available(self) -> bool:
         """True when at least one explicitly enabled, quota-eligible provider is available."""
         groq_available = (
-            GROQ_FREE_TIER_ENABLED
+            _groq_free_tier_enabled()
             and bool(os.getenv("GROQ_API_KEY"))
             and self.quota_manager is not None
             and self.quota_manager.can_use("groq")
@@ -455,7 +447,7 @@ class FreeAIRouter:
         if _cloudflare_free_tier_enabled() and os.getenv("CLOUDFLARE_ACCOUNT_ID") and os.getenv("CLOUDFLARE_API_TOKEN") and self.quota_manager is not None and self.quota_manager.can_use("cloudflare") and time.monotonic() >= self._cloudflare_cooldown_until:
             providers.append(("cloudflare-glm-4.7-flash", self._call_cloudflare_text))
         if (
-            GROQ_FREE_TIER_ENABLED
+            _groq_free_tier_enabled()
             and os.getenv("GROQ_API_KEY")
             and self.quota_manager is not None
             and self.quota_manager.can_use("groq")
