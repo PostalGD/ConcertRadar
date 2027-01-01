@@ -8,11 +8,11 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_every_pwa_tab_has_matching_accessible_panel():
     html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     tabs = []
-    for attributes in re.findall(r"<button\\b([^>]*)>", html):
+    for attributes in re.findall(r"<button\b([^>]*)>", html):
         if 'role="tab"' not in attributes:
             continue
-        button_id = re.search(r'\\bid="(tab-button-[^"]+)"', attributes)
-        panel_id = re.search(r'\\baria-controls="([^"]+)"', attributes)
+        button_id = re.search(r'\bid="(tab-button-[^"]+)"', attributes)
+        panel_id = re.search(r'\baria-controls="([^"]+)"', attributes)
         if button_id and panel_id:
             tabs.append((button_id.group(1), panel_id.group(1)))
     assert len(tabs) == 5
