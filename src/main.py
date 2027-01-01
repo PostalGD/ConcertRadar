@@ -91,6 +91,37 @@ def _merge_seed_venues(runtime_cfg: dict, seed_cfg: dict) -> bool:
 
 
 
+def _apply_curated_source_overrides(runtime_cfg: dict, seed_cfg: dict) -> bool:
+    """Apply explicitly curated official-source corrections without replacing user settings."""
+    overrides = {
+        "arctic-monkeys": {
+            "official_url": "https://www.arcticmonkeys.com/pages/live",
+            "tour_path_hints": [],
+        },
+    }
+    changed = False
+    runtime_bands = {
+        str(band.get("id")): band
+        for band in (runtime_cfg.get("bands") or [])
+        if isinstance(band, dict) and band.get("id")
+    }
+    seed_ids = {
+        str(band.get("id"))
+        for band in (seed_cfg.get("bands") or [])
+        if isinstance(band, dict) and band.get("id")
+    }
+    for band_id, source_values in overrides.items():
+        band = runtime_bands.get(band_id)
+        if band is None or band_id not in seed_ids:
+            continue
+        sources = band.setdefault("sources", {})
+        for key, value in source_values.items():
+            if sources.get(key) != value:
+                sources[key] = value
+                changed = True
+    return changed
+
+
 def save_json(path: Path, data: dict) -> None:
     """Guarda JSON mediante reemplazo atómico y limpia temporales ante cualquier fallo."""
     import os
@@ -424,6 +455,7 @@ def run_radar(force: bool = False, notify: bool = True, progress: bool = False) 
     seed_cfg = load_json(BANDS_SEED_PATH, {"defaults": {}, "bands": [], "venues": []})
     # Merge only new venue IDs; preserve all personal runtime configuration.
     bands_modified = _merge_seed_venues(bands_cfg, seed_cfg)
+    bands_modified = _apply_curated_source_overrides(bands_cfg, seed_cfg) or bands_modified
     state = load_json(STATE_PATH, {})
     events_data = load_json(EVENTS_PATH, {"schema_version": "1.0", "updated_at": None, "events": []})
 
