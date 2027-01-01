@@ -37,8 +37,8 @@
         <span class="stat-label">Bandas</span>
       </div>
       <div class="stat-card">
-        <span class="stat-value" id="stat-history">0</span>
-        <span class="stat-label">Historial</span>
+        <span class="stat-value" id="stat-europe">0</span>
+        <span class="stat-label">Europa</span>
       </div>
     </section>
 
@@ -46,6 +46,7 @@
     <nav class="tabs" aria-label="Secciones">
       <button class="tab-btn active" data-tab="events">Conciertos</button>
       <button class="tab-btn" data-tab="bands">Bandas</button>
+      <button class="tab-btn" data-tab="favorites">★ Favoritos</button>
       <button class="tab-btn" data-tab="history">Historial</button>
       <button class="tab-btn" data-tab="quotas">Cuotas</button>
     </nav>
@@ -73,6 +74,7 @@
           <option value="price">💶 Precio (más baratos)</option>
         </select>
       </div>
+      <label class="favorite-filter"><input id="favorites-only" type="checkbox" /> Solo favoritos</label>
       <div class="quick-bar">
         <button type="button" class="tag-chip active" data-ev-quick="all">Todos</button>
         <button type="button" class="tag-chip" data-ev-quick="es">🇪🇸 España</button>
@@ -145,6 +147,8 @@
       <div id="bands-count-info" class="results-meta"></div>
       <div id="bands-list"></div>
     </section>
+
+    <section id="tab-favorites" class="hidden"><div id="favorites-list"></div></section>
 
     <!-- TAB 3: Historial de dónde tocaron en el pasado -->
     <section id="tab-history" class="hidden">
